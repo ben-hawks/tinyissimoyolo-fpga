@@ -10,6 +10,24 @@ whether our choice is **stated** in the paper, **inferred** from it, or **ours**
 silent or we chose differently). Paper values in this file were read from the arXiv text in
 December 2026; check them against the paper before quoting.
 
+## What the authors' public repository contains (checked 2026-12-09)
+
+[ETH-PBL/TinyissimoYOLO](https://github.com/ETH-PBL/TinyissimoYOLO) at commit 19bea4b (2025-02-11)
+is the code for two later papers, arXiv:2311.01057 (smart glasses, GAP9) and DSORT-MCU. It does
+not contain the network of arXiv:2306.00001:
+
+- It is a fork of Ultralytics with four model files: `tinyissimo-v1.yaml`, `-v1-small`, `-v5`, `-v8`.
+- `tinyissimo-v1` ("v1.3" in their script) is a different network: 11 3x3 convolutions (32 to 256
+  channels; 16 to 128 in the small one), five max pools, then a 1x1 convolution and the
+  Ultralytics detection head. There is no dense layer and no 88x88 configuration.
+- Training there: Ultralytics' loss and augmentation, SGD, COCO, 256x256 input, 1,000 epochs,
+  batch 512 (`a_train_export.py`).
+- No trained weights are in the repository, and no licence file; the Ultralytics code it
+  includes is marked AGPL-3.0.
+
+So it does not settle any of the open rows below. It does show the direction the authors took
+afterwards: a convolutional head, a modern loss, COCO and a larger input.
+
 ## Network
 
 | Item | Paper | Here | Status |
