@@ -56,7 +56,9 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
     reg signed [31:0] acc  [0:P-1];
     reg signed [16:0] prod [0:P-1];
     reg [7:0]  pmax [0:P-1];
-    reg        v1, v2, inb1;
+    reg        v1, v2, v3, inb1, inb2;
+    reg [7:0]  xd;                           // feature-map byte, registered after the RAM
+    reg [P*8-1:0] wd;                        // the matching weights, registered alongside
     integer    i, m;
 
     assign busy    = st != S_IDLE;
@@ -94,13 +96,16 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
         end
     endfunction
 
-    // Multiply-accumulate pipeline: address -> RAM data -> product -> accumulator.
+    // Multiply-accumulate pipeline: address -> RAM data -> registered data and weights -> product
+    // -> accumulator. The register after the RAMs keeps the feature-map read multiplexer (one input
+    // per block RAM of the buffer) out of the multiplier's path.
     always @(posedge clk) begin
-        v1 <= st == S_MAC; inb1 <= inb; v2 <= v1;
+        v1 <= st == S_MAC; inb1 <= inb; v2 <= v1; inb2 <= inb1; v3 <= v2;
+        xd <= src_dout; wd <= filt_dout;
         for (i = 0; i < P; i = i + 1) begin
-            prod[i] <= inb1 ? $signed({1'b0, src_dout}) * $signed(filt_dout[8*i +: 8]) : 17'sd0;
+            prod[i] <= inb2 ? $signed({1'b0, xd}) * $signed(wd[8*i +: 8]) : 17'sd0;
             if (st == S_PIX) acc[i] <= bias[i];
-            else if (v2) acc[i] <= acc[i] + prod[i];
+            else if (v3) acc[i] <= acc[i] + prod[i];
         end
     end
 
@@ -144,7 +149,7 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
                 if (k3 && ky != 2) ky <= ky + 1;
                 else begin ky <= 0; ic <= ic + 1; ic_base <= ic_base + hw[AW-1:0]; end
             end
-            if (t == nt - 1) begin drain <= 2; st <= S_DRAIN; end
+            if (t == nt - 1) begin drain <= 3; st <= S_DRAIN; end
         end
         S_DRAIN: begin drain <= drain - 1; if (drain == 1) st <= S_POST; end
         S_POST: begin
