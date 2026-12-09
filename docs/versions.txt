@@ -10,3 +10,4 @@ datasets:
   Pascal VOC 2007 trainval and test, VOC 2012 trainval, from host.robots.ox.ac.uk/pascal/VOC (VOCtrainval_06-Nov-2007.tar, VOCtest_06-Nov-2007.tar, VOCtrainval_11-May-2012.tar)
   COCO train2017 annotations and selected images, from images.cocodataset.org
 paper: arXiv:2306.00001
+hls4ml front end (tools/from_hls4ml.py, optional): hls4ml 1.4.0.dev102+gd0ffbba78 (git d0ffbba78e5f37d972c91ab3be8226cc0fc4b339), keras 3.16.0, tensorflow 2.22.0, Python 3.13

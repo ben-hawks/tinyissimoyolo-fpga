@@ -85,6 +85,39 @@ States: idle, per-layer configure, read shift, load weights, load biases, then p
   read 0xEB with 6 wait clocks, bursts of 32 bytes to respect the 8 us chip-select limit. Not
   used by the engine yet; kept for the PCB that carries a PSRAM.
 
+## hls4ml as a front end (`tools/from_hls4ml.py`)
+
+A network held as an hls4ml model graph can be written out as the engine's flash image and layer
+table. hls4ml only parses the model and carries each layer's fixed-point types; no hls4ml backend
+or HLS tool is involved, and the engine itself is unchanged. The script refuses anything the
+engine cannot run. The mapping:
+
+| Engine | hls4ml configuration |
+|---|---|
+| Pixels value / 256 | input `result` = `ufixed<8,0>` |
+| Weights signed 8-bit at 2^-fw | layer `weight` = `fixed<8, 8 - fw>`; the float weights must be exact in it |
+| Activations unsigned 8-bit at 2^-fa, shift then clamp | the ReLU's `result` = `ufixed<8, 8 - fa, TRN, SAT>` |
+| Last layer signed 8-bit | its `result` = `fixed<8, 8 - fa, TRN, SAT>`, no ReLU |
+| Shift | derived: fa(in) + fw - fa(out) |
+
+Accepted layers: 3x3 convolution with stride 1 and padding 1, or dense, each followed by ReLU
+(except the last) and, for convolutions, optionally by 2x2 max pooling. Batch normalisation must
+be folded beforehand. hls4ml's Keras front end is channels-last, so convolution weights are
+transposed and the first dense layer's inputs are reordered from `[row][column][channel]` to the
+engine's `[channel][row][column]`.
+
+Checked with `python tools/test_from_hls4ml.py predict` (hls4ml and Keras versions in
+`versions.txt`; Keras front end only, other front ends untried):
+- round trip engine weights -> Keras + hls4ml -> engine weights is byte-identical for the small
+  random network and for run R4's trained network (411,511 bytes);
+- hls4ml's own compiled C++ model of the small network equals `model.py` on 1,024 of 1,024
+  outputs over 64 random images, so the two arithmetic definitions agree there. Not run for the
+  full network;
+- a stride-2 convolution is refused.
+
+Not done: a registered hls4ml backend, per-channel precisions, and training a network in an
+hls4ml-supported quantization library and bringing it in this way.
+
 ## Verified, and not
 
 | Claim | Evidence |

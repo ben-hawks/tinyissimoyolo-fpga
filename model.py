@@ -110,6 +110,22 @@ def flash_image(net, params):
     return bytes(out)
 
 
+def parse_flash(net, data):
+    """Inverse of flash_image: the list of (W, b, shift) held in a flash image."""
+    params, pos = [], 0
+    for s in shapes(net):
+        shift, pos = data[pos], pos + 1
+        taps, bias = [], []
+        for g in range(0, s['cout'], P):
+            n = s['nt'] * P
+            taps.append(np.frombuffer(data, np.int8, n, pos).reshape(s['nt'], P).T); pos += n
+            bias.append(np.frombuffer(data, '<i4', P, pos)); pos += 4 * P
+        W = np.concatenate(taps).astype(np.int64).reshape(s['cout'], s['cin'], s['k'], s['k'])
+        params.append((W, np.concatenate(bias).astype(np.int64), shift))
+    assert pos == len(data)
+    return params
+
+
 def layers_vh(net, flash_len):
     ss = shapes(net)
     # Buffer A holds the image and the outputs of odd layers, buffer B the outputs of even layers.
