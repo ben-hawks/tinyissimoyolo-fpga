@@ -44,17 +44,17 @@ No pretrained weights for the original were found, so real weights mean training
 ## Stages
 
 - [x] **Y0. Memory tests in simulation.** Flash reader (plain, dual- and quad-output read) and QSPI
-      PSRAM controller, each with a test design and a behavioral model. `python yolo/sim/run.py`.
-- [ ] **Y1. Memory tests on the Colorlight i9.** Bitstreams build (`yolo/build_i9.sh`); needs
-      Ben and the board. See `yolo/README.md`. Gate: flash CRC matches, PSRAM reports 0 errors.
-- [x] **Y2. Golden model.** `yolo/model.py`: integer model (unsigned 8-bit activations, signed
+      PSRAM controller, each with a test design and a behavioral model. `python sim/run.py`.
+- [ ] **Y1. Memory tests on the Colorlight i9.** Bitstreams build (`build_i9.sh`); needs
+      Ben and the board. See `README.md`. Gate: flash CRC matches, PSRAM reports 0 errors.
+- [x] **Y2. Golden model.** `model.py`: integer model (unsigned 8-bit activations, signed
       8-bit weights, 32-bit biases, one shift per layer, saturating), random weights with
       calibrated shifts, flash image writer, and the layer table for the RTL.
-- [x] **Y3. Conv engine in simulation.** `yolo/rtl/yolo_core.v`: 16 output channels at a time,
+- [x] **Y3. Conv engine in simulation.** `rtl/yolo_core.v`: 16 output channels at a time,
       one feature-map byte per cycle against 16 weights, fused 2x2 max pool, dense layers as 1x1
       convolutions, weights streamed from the flash model. **Bit-exact** on two small networks
       and on the full network with random weights (128/128 output bytes);
-      `python yolo/sim/run_core.py tiny odd tinyissimo`.
+      `python sim/run_core.py tiny odd tinyissimo`.
 - [x] **Y4. Place and route** (first pass, one seed, 45F, core plus flash reader): 8,187
       `TRELLIS_COMB` (18%), 1,878 FF, 47 of 108 block RAMs, 18 of 72 multipliers, 51.3 MHz against a
       50 MHz target on CABGA256 and CABGA381. Frame time from simulation: 5.76 M cycles with
@@ -64,8 +64,10 @@ No pretrained weights for the original were found, so real weights mean training
       camera PMOD (OV2640) can replace the UART image input afterwards.
 - [ ] **Speed, when it matters:** SCK at the full clock rate, a PLL above 50 MHz once the tap
       address path is pipelined, and more multipliers per output group.
-- [ ] **Y6. Real weights:** train on WiderFace or a small custom set with QAT, export to the
-      golden model's format.
+- [ ] **Y6. Real weights** (in progress; see `train/README.md`). Three classes (person, chair,
+      car) as in the paper. Float training, quantization-aware training and export all run, and
+      the exported integer model matches the quantized network on every VOC2007 test output.
+      Accuracy is the open part: 34% mAP so far against the paper's 58.5%.
 - [ ] **Y7 (optional). alkaid for conv1.** Its 432 weights are constants and conv1 is 10% of the
       MACs; a `da` kernel fed by line buffers could run it while the camera streams. Low priority.
 

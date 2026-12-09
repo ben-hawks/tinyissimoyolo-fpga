@@ -1,4 +1,4 @@
-"""Simulate the flash and PSRAM test designs in Icarus. usage: python yolo/sim/run.py (after source env.sh)"""
+"""Simulate the flash and PSRAM test designs in Icarus. usage: python sim/run.py (after source env.sh)"""
 import subprocess
 import sys
 import zlib

@@ -1,6 +1,6 @@
 """Make a test file for the flash test and print the CRC the FPGA should report.
 
-usage: python yolo/tools/flash_image.py [--len 421632] [--out yolo/build/flash_test.bin]
+usage: python tools/flash_image.py [--len 421632] [--out build/flash_test.bin]
 Write the file to the flash at the test's ADDR (default 0x200000), load the test bitstream,
 and compare the CRC= field on the UART. Also prints the CRC of an erased (all 0xFF) region.
 """

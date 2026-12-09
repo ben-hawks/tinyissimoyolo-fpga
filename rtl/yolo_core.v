@@ -1,5 +1,5 @@
 // Time-multiplexed CNN engine. Arithmetic, memory layout and flash format are defined by
-// yolo/model.py; the layer table comes from the generated layers.vh on the include path.
+// model.py; the layer table comes from the generated layers.vh on the include path.
 //
 // Per layer, per group of P output channels: load the group's weights and biases from the flash
 // stream into the filter RAM, then for every output pixel walk the taps (one feature-map byte

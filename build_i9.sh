@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Colorlight i9 test bitstreams. usage: yolo/build_i9.sh [flash|psram ...]  (after source env.sh)
+# Build the Colorlight i9 test bitstreams. usage: build_i9.sh [flash|psram ...]  (after source env.sh)
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build

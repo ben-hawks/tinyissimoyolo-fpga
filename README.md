@@ -1,6 +1,8 @@
-# yolo/: TinyissimoYOLO accelerator work
+# TinyissimoYOLO on an ECP5-45F
 
-Plan and status: `PLAN.md`. So far this holds the external-memory building blocks and their tests.
+Plan and status: `PLAN.md`. A time-multiplexed CNN engine for the TinyissimoYOLO network on a Lattice LFE5U-45F with open tools (Yosys, nextpnr-ecp5, Icarus), the external-memory blocks it needs, and the training code.
+
+The FPGA tools are expected in `tools/oss-cad-suite` (OSS CAD Suite; `source env.sh` puts it on PATH). Started inside the ECP5 bench in [ben-hawks/ecp5-hls4ml](https://github.com/ben-hawks/ecp5-hls4ml).
 
 | Path | What | State |
 |---|---|---|
@@ -10,6 +12,7 @@ Plan and status: `PLAN.md`. So far this holds the external-memory building block
 | `rtl/psram_qspi.v` | QSPI PSRAM controller (APS6404L-style commands) | Simulated |
 | `rtl/flash_test.v`, `rtl/psram_test.v` | Self-checking tests that report over UART | Simulated |
 | `rtl/i9_*_top.v`, `boards/colorlight_i9.lpf` | Colorlight i9 v7.2 top levels and pins | Builds; **not run on a board** |
+| `train/` | Dataset preparation, training, quantization-aware training, export | Runs; accuracy still being improved, see `train/README.md` |
 | `sim/` | Behavioral flash and PSRAM models, testbenches, `run.py` | Passing |
 
 The models in `sim/` were written from the datasheets' command descriptions by the same author
@@ -19,10 +22,10 @@ as the RTL, so simulation cannot catch a shared misreading. The board test is th
 
 ```bash
 source env.sh
-python yolo/sim/run.py        # memory tests: 5 lines, each PASS
-python yolo/sim/run_core.py   # engine vs. golden model on two small networks (seconds)
-python yolo/sim/run_core.py tinyissimo   # the full network (about 2 minutes)
-yolo/build_i9.sh              # -> yolo/build/i9_{flash,psram,extflash}.bit
+python sim/run.py        # memory tests: 5 lines, each PASS
+python sim/run_core.py   # engine vs. golden model on two small networks (seconds)
+python sim/run_core.py tinyissimo   # the full network (about 2 minutes)
+./build_i9.sh              # -> build/i9_{flash,psram,extflash}.bit
 ```
 
 ## Running on the Colorlight i9 (v7.2, with the extension board)
@@ -36,7 +39,7 @@ as on the i5. This is not confirmed for your board. If nothing appears, the LED 
 Load to SRAM (nothing is written to flash):
 
 ```bash
-openFPGALoader -b colorlight-i9 yolo/build/i9_flash.bit
+openFPGALoader -b colorlight-i9 build/i9_flash.bit
 ```
 
 ### Flash test
@@ -49,8 +52,8 @@ dual-output mode, and prints `FLASH ID=EF4017 LEN=066F00 CRC=xxxxxxxx CYC=xxxxxx
   above the bitstream; leave it out if you would rather not:
 
 ```bash
-python yolo/tools/flash_image.py          # prints the expected CRC (13E770E7)
-openFPGALoader -b colorlight-i9 -f -o 0x200000 yolo/build/flash_test.bin
+python tools/flash_image.py          # prints the expected CRC (13E770E7)
+openFPGALoader -b colorlight-i9 -f -o 0x200000 build/flash_test.bin
 ```
 
 - `CYC` is 25 MHz clock cycles for the read; simulation predicts about 3.8 million (152 ms).

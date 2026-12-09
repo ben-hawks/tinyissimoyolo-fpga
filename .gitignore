@@ -1,0 +1,7 @@
+.venv*/
+__pycache__/
+/tools/oss-cad-suite
+/build/
+/sim/out/
+/data/
+/train/runs*/

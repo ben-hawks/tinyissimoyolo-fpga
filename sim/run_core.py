@@ -1,4 +1,4 @@
-"""Simulate yolo_core against the golden model. usage: python yolo/sim/run_core.py [tiny odd tinyissimo]"""
+"""Simulate yolo_core against the golden model. usage: python sim/run_core.py [tiny odd tinyissimo]"""
 import subprocess
 import sys
 from pathlib import Path
