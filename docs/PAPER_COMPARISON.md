@@ -88,8 +88,9 @@ network would not be expected to beat under the same rule.
 
 ## Known weaknesses of our protocol
 
-- The best float and quantized checkpoints are chosen by test-set mAP, so reported test numbers
-  are slightly optimistic. A held-out validation split is not yet used.
+- Runs R1 to R4 chose their checkpoint by test-set mAP, so their test numbers are slightly
+  optimistic. From R5 on, 600 VOC training images are held out (`--val 600`, fixed split) to
+  choose the checkpoint, and the test set is only reported.
 - One seed per run; no variance estimate.
 - The network layout is a reconstruction.
 

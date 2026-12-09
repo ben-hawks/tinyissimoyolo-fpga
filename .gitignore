@@ -3,5 +3,5 @@ __pycache__/
 /tools/oss-cad-suite
 /build/
 /sim/out/
-/data/
+/data
 /train/runs*/

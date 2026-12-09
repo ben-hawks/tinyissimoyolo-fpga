@@ -14,8 +14,11 @@ Common to all runs unless an entry says otherwise:
   that are not difficult; 428 difficult). Never trained on.
 - mAP: VOC area rule at IoU 0.5, see `PAPER_COMPARISON.md`. Columns are mAP, then AP for
   person, chair, car, in percent.
-- "Best" is the highest test mAP among the evaluations (every 5 epochs), which is also the
-  checkpoint kept. This selects on the test set; see the known weaknesses.
+- R1 to R4: "best" is the highest test mAP among the evaluations (every 5 epochs), which is also
+  the checkpoint kept. This selects on the test set, so those numbers are slightly optimistic.
+- From R5: 600 VOC training images are held out (`--val 600`, fixed split with seed 1234) and not
+  trained on. The checkpoint with the best validation mAP is kept, and the test mAP quoted is
+  that checkpoint's. Logs hold both (`val_map`, `map`).
 - Machine: 4 cores of an Intel Xeon at 2.1 GHz, no GPU. Versions in `versions.txt`.
 
 Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored, 88x88 used):

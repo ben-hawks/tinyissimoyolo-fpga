@@ -310,6 +310,13 @@ def run(a, phase):
     tr_img, tr_box = load('train', a.train.split(','))
     print(f'{len(tr_img)} training images from {a.train}', flush=True)
     te_img, te_box = load('test')
+    # Hold out VOC training images for choosing the checkpoint, so the test set is only reported.
+    # The first set listed in --train must be voc; the split is fixed (seed 1234), not the run's seed.
+    n_voc = len(load('train', a.train.split(',')[:1])[0])
+    held = torch.randperm(n_voc, generator=torch.Generator().manual_seed(1234))[:a.val]
+    keep = torch.ones(len(tr_img), dtype=torch.bool); keep[held] = False
+    va_img, va_box, tr_img, tr_box = tr_img[held], tr_box[held], tr_img[keep], tr_box[keep]
+    print(f'{len(va_img)} validation images held out, {len(tr_img)} left for training', flush=True)
     net = Net()
     if phase == 'qat':
         c = torch.load(RUNS / 'float.pt')
@@ -360,17 +367,19 @@ def run(a, phase):
         entry = {'epoch': epoch + 1, 'loss': round(total / (len(order) // a.batch), 4), 'seconds': round(time.time() - t0, 1)}
         if (epoch + 1) % a.eval_every == 0 or epoch + 1 == a.epochs:
             aps, m = evaluate(net, te_img, te_box)
-            entry.update(map=round(m, 4), ap=[round(v, 4) for v in aps])
-            if m > best:
-                best = m
-                torch.save({'model': net.state_dict(), 'q': net.q, 'map': m, 'epoch': epoch + 1,
+            v_aps, v = evaluate(net, va_img, va_box) if len(va_img) else (aps, m)
+            entry.update(map=round(m, 4), ap=[round(x, 4) for x in aps], val_map=round(v, 4), val_ap=[round(x, 4) for x in v_aps])
+            if v > best:                    # chosen on validation; 'map' is the test score of that checkpoint
+                best = v
+                torch.save({'model': net.state_dict(), 'q': net.q, 'map': m, 'val_map': v, 'epoch': epoch + 1,
                             'train': a.train, 'train_images': len(tr_img), 'head': HEAD}, RUNS / f'{phase}.pt')
         log.append(entry)
         print(json.dumps(entry), flush=True)
         torch.save({'model': net.state_dict(), 'opt': opt.state_dict(), 'sched': sched.state_dict(), 'gen': gen.get_state(),
                     'log': log, 'epoch': epoch + 1, 'best': best}, ckpt)
         (RUNS / f'{phase}_log.json').write_text(json.dumps(log, indent=1))
-    print(f'best test mAP {best:.4f}')
+    c = torch.load(RUNS / f'{phase}.pt')
+    print(f"best validation mAP {best:.4f} at epoch {c['epoch']}; test mAP of that checkpoint {c['map']:.4f}")
 
 
 def export(a):
@@ -424,6 +433,7 @@ if __name__ == '__main__':
     ap.add_argument('--head', default='linear', choices=['linear', 'sigmoid'],
                     help='float phase: linear = YOLOv1 loss; sigmoid = logit outputs, CIoU box loss, cross-entropy')
     ap.add_argument('--runs', default=None, help='directory for checkpoints and logs (default train/runs)')
+    ap.add_argument('--val', type=int, default=600, help='VOC training images held out to choose the checkpoint (0: choose on test)')
     ap.add_argument('--restart', action='store_true')
     a = ap.parse_args()
     torch.set_num_threads(4)
