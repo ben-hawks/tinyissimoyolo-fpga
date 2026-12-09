@@ -36,7 +36,7 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R1 | VOC | YOLOv1 | 300 | 31.4 / 44.7, 3.5, 46.1 | 30.9 / 44.7, 4.4, 43.8 (6 epochs) |
 | R2 | VOC + COCO | YOLOv1 | 60 | 34.4 / 53.8, 4.4, 45.0 | not run |
 | R3 | VOC + COCO, balanced | YOLOv1 | stopped at 6 of 72 | 32.8 at epoch 5 | not run |
-| R4 | VOC + COCO, balanced | CIoU + cross-entropy | 60 | in progress | |
+| R4 | VOC + COCO, balanced | CIoU + cross-entropy | 60 | 37.8 / 52.5, 6.5, 54.4 | in progress |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -84,7 +84,7 @@ python train/train.py float --epochs 72 --lr 1e-3 --train voc,coco --balance 0.5
   (51.3, 5.0, 42.1), during the high-learning-rate part of the schedule. Not a result about
   balancing either way.
 
-## R4: VOC + COCO, balanced, CIoU + cross-entropy (2026-12-09, in progress)
+## R4: VOC + COCO, balanced, CIoU + cross-entropy (2026-12-09)
 
 ```bash
 python train/train.py float --epochs 60 --train voc,coco --balance 0.5 --head sigmoid --restart
@@ -94,4 +94,9 @@ python train/train.py float --epochs 60 --train voc,coco --balance 0.5 --head si
 - Loss: 5 x CIoU on the box, cross-entropy on confidence (target = IoU with the object's box,
   no-object cells weighted 0.5) and on each class. All eight outputs per cell pass through a
   sigmoid; the last layer holds logits with 4 fractional bits.
-- So far: 23.1% at epoch 5 and 30.0% at epoch 10 (R2 had 12.4% and 20.3%).
+- 44,412 training images. Best 37.80% at epoch 50 (52.5, 6.5, 54.4); 37.68% at epoch 60
+  (53.3, 6.3, 53.4). About 100 s per epoch. Ahead of R2 at every evaluation (23.1% at epoch 5
+  and 30.0% at epoch 10 against 12.4% and 20.3%) and 3.4 points ahead at the end.
+- Chair is still 6.5%. Not diagnosed further yet (no train-set or lower-IoU scores for this run).
+- Run from the earlier tree's `train.py` (no `--val`); the checkpoint was chosen on test.
+- Log: `train/logs/R4_voccoco_sigmoid_balanced/float_log.json`.

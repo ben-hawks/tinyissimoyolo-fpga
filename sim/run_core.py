@@ -1,4 +1,8 @@
-"""Simulate yolo_core against the golden model. usage: python sim/run_core.py [tiny odd tinyissimo]"""
+"""Simulate yolo_core against the golden model.
+
+usage: python sim/run_core.py [tiny odd tinyissimo]    random weights and image
+       python sim/run_core.py trained[:N]              exported weights/tinyissimo_voc3.bin on test image N
+"""
 import subprocess
 import sys
 from pathlib import Path
@@ -10,8 +14,13 @@ import model  # noqa: E402
 RTL = HERE.parent / 'rtl'
 ok = True
 for name in sys.argv[1:] or ['tiny', 'odd']:
-    out = HERE / 'out' / name
-    info = model.write(name, out)
+    if name.startswith('trained'):
+        index = int(name.partition(':')[2] or 0)
+        out = HERE / 'out' / f'trained{index}'
+        info = model.write_trained(HERE.parent / 'weights' / 'tinyissimo_voc3', index, out)
+    else:
+        out = HERE / 'out' / name
+        info = model.write(name, out)
     size = 1 << (info['flash_bytes'] - 1).bit_length()
     cmd = ['iverilog', '-g2012', '-I', str(out), '-s', 'tb', '-o', str(out / 'tb.vvp'),
            f'-Ptb.FLASH_BYTES={size}', f'-Ptb.IMAGE_BYTES={info["image_bytes"]}',

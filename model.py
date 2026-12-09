@@ -121,14 +121,28 @@ def layers_vh(net, flash_len):
     return '\n'.join(lines) + '\n'
 
 
-def write(name, out_dir, seed=0):
+def write_trained(stem, index, out_dir):
+    """Simulation files for an exported network: <stem>.bin and vector `index` of <stem>_vectors.npz.
+
+    The expected output is the one stored at export, so this checks the RTL against the exported
+    file and not against a second run of this module."""
+    vec = np.load(f'{stem}_vectors.npz')
+    return write('tinyissimo', out_dir, flash=Path(f'{stem}.bin').read_bytes(),
+                 image=vec['image'][index].astype(np.int64), result=vec['expect'][index])
+
+
+def write(name, out_dir, seed=0, flash=None, image=None, result=None):
     net = NETS[name]
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    image = np.random.default_rng(seed + 1000).integers(0, 256, net['inp'], dtype=np.int64)
-    params = random_params(net, image, seed)
-    result = forward(net, params, image)
-    flash = flash_image(net, params)
+    if flash is None:
+        image = np.random.default_rng(seed + 1000).integers(0, 256, net['inp'], dtype=np.int64)
+        params = random_params(net, image, seed)
+        result = forward(net, params, image)
+        flash = flash_image(net, params)
+        shifts = [p[2] for p in params]
+    else:
+        shifts = None
     hexs = lambda data: '\n'.join(f'{int(v) & 255:02x}' for v in data) + '\n'
     (out_dir / 'layers.vh').write_text(layers_vh(net, len(flash)))
     (out_dir / 'flash.bin').write_bytes(flash)
@@ -137,7 +151,7 @@ def write(name, out_dir, seed=0):
     (out_dir / 'expect.hex').write_text(hexs(result.ravel()))
     ss = shapes(net)
     return dict(flash_bytes=len(flash), params=sum(s['nt'] * s['cout'] + s['cout'] for s in ss),
-                macs=sum(s['nt'] * s['cout'] * s['hw'] for s in ss), shifts=[p[2] for p in params],
+                macs=sum(s['nt'] * s['cout'] * s['hw'] for s in ss), shifts=shifts,
                 image_bytes=image.size, result_bytes=result.size,
                 max_map=max(max(s['cin'] * s['hw'], s['cout'] * s['howo']) for s in ss), max_taps=max(s['nt'] for s in ss))
 
