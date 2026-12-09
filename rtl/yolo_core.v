@@ -5,9 +5,9 @@
 // stream into the filter RAM, then for every output pixel walk the taps (one feature-map byte
 // per cycle against P weights), shift, clamp, 2x2 max-pool if the layer pools, and write P bytes.
 // Feature maps ping-pong between two byte RAMs: A holds the input image, layer 0 writes B.
-module ram_sp #(parameter AW = 15, parameter DW = 8) (
+module ram_sp #(parameter AW = 15, parameter DW = 8, parameter DEPTH = 1 << AW) (
     input wire clk, input wire we, input wire [AW-1:0] addr, input wire [DW-1:0] din, output reg [DW-1:0] dout);
-    reg [DW-1:0] mem [0:(1<<AW)-1];
+    reg [DW-1:0] mem [0:DEPTH-1];
     always @(posedge clk) begin
         if (we) mem[addr] <= din;
         dout <= mem[addr];
@@ -80,9 +80,9 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
     wire [7:0]    src_dout = src_b ? b_dout : a_dout;
     wire [AW-1:0] a_addr = busy ? (src_b ? waddr : src_addr) : (img_we ? img_addr : res_addr);
     wire [AW-1:0] b_addr = busy ? (src_b ? src_addr : waddr) : res_addr;
-    ram_sp #(.AW(AW)) buf_a (.clk(clk), .we(busy ? (src_b && dst_we) : img_we), .addr(a_addr),
+    ram_sp #(.AW(AW), .DEPTH(BUF_A_BYTES)) buf_a (.clk(clk), .we(busy ? (src_b && dst_we) : img_we), .addr(a_addr),
                              .din(busy ? pmax[j[3:0]] : img_data), .dout(a_dout));
-    ram_sp #(.AW(AW)) buf_b (.clk(clk), .we(busy && !src_b && dst_we), .addr(b_addr), .din(pmax[j[3:0]]), .dout(b_dout));
+    ram_sp #(.AW(AW), .DEPTH(BUF_B_BYTES)) buf_b (.clk(clk), .we(busy && !src_b && dst_we), .addr(b_addr), .din(pmax[j[3:0]]), .dout(b_dout));
     assign res_data = RESULT_IN_B ? b_dout : a_dout;
 
     function [7:0] post(input signed [31:0] a, input [4:0] sh, input is_last);

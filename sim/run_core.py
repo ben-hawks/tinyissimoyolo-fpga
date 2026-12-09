@@ -23,7 +23,7 @@ for name in sys.argv[1:] or ['tiny', 'odd']:
         info = model.write(name, out)
     size = 1 << (info['flash_bytes'] - 1).bit_length()
     cmd = ['iverilog', '-g2012', '-I', str(out), '-s', 'tb', '-o', str(out / 'tb.vvp'),
-           f'-Ptb.FLASH_BYTES={size}', f'-Ptb.IMAGE_BYTES={info["image_bytes"]}',
+           f'-Ptb.FLASH_BYTES={size}', f'-Ptb.IMAGE_BYTES={info["image_bytes"]}', f'-Ptb.AW={max(info["buf_aw"], 15)}',
            str(HERE / 'tb_core.v'), str(HERE / 'spiflash_model.v'), str(RTL / 'flash_stream.v'), str(RTL / 'yolo_core.v')]
     subprocess.run(cmd, check=True)
     log = subprocess.run(['vvp', str(out / 'tb.vvp')], cwd=out, check=True, capture_output=True, text=True).stdout

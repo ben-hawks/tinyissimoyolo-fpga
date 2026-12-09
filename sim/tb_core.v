@@ -3,6 +3,7 @@
 module tb;
     parameter FLASH_BYTES = 16384;
     parameter IMAGE_BYTES = 192;
+    parameter AW = 15;
     reg clk = 0, rst = 1;
     always #20 clk = ~clk;
     wire cs_n, sck, io0_o, io0_oe, io0, io1;
@@ -11,7 +12,7 @@ module tb;
     wire [23:0] f_addr, f_len;
     wire [7:0]  f_data, res_data;
     reg         start = 0, img_we = 0;
-    reg  [14:0] img_addr = 0, res_addr = 0;
+    reg  [AW-1:0] img_addr = 0, res_addr = 0;
     reg  [7:0]  img_data = 0;
     reg  [7:0]  image [0:IMAGE_BYTES-1];
     integer     k, fd;
@@ -20,7 +21,7 @@ module tb;
         .start(f_start), .addr(f_addr), .len(f_len), .data(f_data), .valid(f_valid), .ready(f_ready), .busy(),
         .cs_n(cs_n), .sck(sck), .io0_o(io0_o), .io0_oe(io0_oe), .io0_i(io0), .io1_i(io1), .io2_i(1'b1), .io3_i(1'b1));
     spiflash_model #(.BYTES(FLASH_BYTES)) flash (.cs_n(cs_n), .sck(sck), .io0(io0), .io1(io1), .io2(), .io3());
-    yolo_core core (.clk(clk), .rst(rst), .start(start), .busy(busy), .done(done),
+    yolo_core #(.AW(AW)) core (.clk(clk), .rst(rst), .start(start), .busy(busy), .done(done),
         .f_start(f_start), .f_addr(f_addr), .f_len(f_len), .f_data(f_data), .f_valid(f_valid), .f_ready(f_ready),
         .img_we(img_we), .img_addr(img_addr), .img_data(img_data), .res_addr(res_addr), .res_data(res_data));
     initial begin
