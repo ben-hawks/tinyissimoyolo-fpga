@@ -27,20 +27,11 @@ augmentation or the scoring rule, and no code or weights were published. Our cho
 - Optional extra training data from COCO train2017 with the same filter: 37,803 images. Objects
   whose shorter side is under 8% of the image are not trained on.
 
-## Results so far (VOC2007 test, float unless noted)
+## Results
 
-| Run | mAP | person | chair | car |
-|---|---|---|---|---|
-| VOC only, YOLOv1 loss, 300 epochs | 31.4% | 44.7 | 3.5 | 46.1 |
-| same, after 6 epochs of quantization-aware training | 30.9% | 44.7 | 4.4 | 43.8 |
-| VOC + COCO, YOLOv1 loss, 60 epochs | 34.4% | 53.8 | 4.4 | 45.0 |
-
-VOC alone overfits (60% mAP on its own training images). With COCO the training and test scores
-agree, so the limit is the fit, not the data. At 30% overlap the VOC + COCO model scores 47%.
-
-`--head sigmoid` replaces the YOLOv1 loss with CIoU on the box and cross-entropy on confidence
-and class; the last layer then holds logits with 4 fractional bits instead of 6. `--balance`
-draws chair and car images more often. A run with both is in progress.
+Every run, with commands and diagnosis, is in `docs/EXPERIMENTS.md`; how the setup differs from
+the paper is in `docs/PAPER_COMPARISON.md`. `--head sigmoid` replaces the YOLOv1 loss with CIoU and
+cross-entropy; `--balance` draws chair and car images more often.
 
 ## Fixed point
 

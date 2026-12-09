@@ -1,0 +1,12 @@
+# recorded 2026-12-09
+OSS CAD Suite: 2026-12-08 linux-x64 (tools/oss-cad-suite)
+Yosys 0.71+218 (git sha1 6291ebf7e, Release, Clang /usr/bin/clang++ 21.1.8)
+"nextpnr-ecp5" -- Next Generation Place and Route (Version nextpnr-0.11.1-147-g4a262a28)
+Project Trellis ecppack Version 1.4-90-g40ce645
+Icarus Verilog version 14.0 (devel) (s20260301-1436-gec8436c17-dirty)
+training: Python 3.13.18, torch 2.15.0+cpu, torchvision 0.29.2+cpu, pillow 13.0.0, numpy 2.5.5
+machine: 4 cores, Intel Xeon 2.1 GHz, 15 GB RAM, no GPU
+datasets:
+  Pascal VOC 2007 trainval and test, VOC 2012 trainval, from host.robots.ox.ac.uk/pascal/VOC (VOCtrainval_06-Nov-2007.tar, VOCtest_06-Nov-2007.tar, VOCtrainval_11-May-2012.tar)
+  COCO train2017 annotations and selected images, from images.cocodataset.org
+paper: arXiv:2306.00001

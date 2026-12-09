@@ -1,0 +1,94 @@
+# Experiment log
+
+One entry per training run, oldest first. Add an entry for every run, including failed and
+stopped ones. Logs for each run are in `train/logs/<id>/` (loss per epoch, test mAP at each
+evaluation). Checkpoints are not in the repository.
+
+Common to all runs unless an entry says otherwise:
+
+- Code: `train/train.py`. Seed 0 (`torch.manual_seed(0)` and one generator for shuffling and
+  augmentation). Batch 64. Float phase: AdamW, weight decay 5e-4, one-cycle learning-rate schedule
+  with 5% warm-up. Quantization-aware phase: Adam, peak 2e-4, batch norm folded, scales fixed
+  from calibration on 1,000 training images.
+- Test set: VOC2007 test after the filter, 2,146 images (person 2,040, chair 316, car 617 objects
+  that are not difficult; 428 difficult). Never trained on.
+- mAP: VOC area rule at IoU 0.5, see `PAPER_COMPARISON.md`. Columns are mAP, then AP for
+  person, chair, car, in percent.
+- "Best" is the highest test mAP among the evaluations (every 5 epochs), which is also the
+  checkpoint kept. This selects on the test set; see the known weaknesses.
+- Machine: 4 cores of an Intel Xeon at 2.1 GHz, no GPU. Versions in `versions.txt`.
+
+Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored, 88x88 used):
+
+| Set | Images | person | chair | car | difficult / not trained on | sha256 of the cache file (first 12) |
+|---|---|---|---|---|---|---|
+| VOC train (07+12 trainval) | 6,609 of 16,551 | 6,461 | 1,313 | 1,694 | 1,200 | a9de8d7d9f3c |
+| VOC test (07 test) | 2,146 of 4,952 | 2,040 | 316 | 617 | 428 | 4f4d832abc96 |
+| COCO train2017 subset | 37,803 of 118,287 | 43,893 | 7,302 | 2,809 | 5,952 | e6278774abba |
+
+## Summary
+
+| Id | Data | Loss | Epochs | Best float | Quantized (golden model) |
+|---|---|---|---|---|---|
+| R1 | VOC | YOLOv1 | 300 | 31.4 / 44.7, 3.5, 46.1 | 30.9 / 44.7, 4.4, 43.8 (6 epochs) |
+| R2 | VOC + COCO | YOLOv1 | 60 | 34.4 / 53.8, 4.4, 45.0 | not run |
+| R3 | VOC + COCO, balanced | YOLOv1 | stopped at 6 of 72 | 32.8 at epoch 5 | not run |
+| R4 | VOC + COCO, balanced | CIoU + cross-entropy | 60 | in progress | |
+
+Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
+
+## R1: VOC only, YOLOv1 loss (2026-12-09)
+
+```bash
+python train/train.py float --epochs 300 --restart
+python train/train.py qat --epochs 6 --eval-every 2 --restart
+python train/train.py export
+```
+
+- Float: best 31.42% at epoch 185; 30.70% at epoch 300. About 14 s per epoch.
+- Diagnosis at epoch 300: on 2,000 training images without augmentation the model scores 60.4%
+  (69.7, 41.4, 70.2); on the test set 30.7%. It overfits. At IoU 0.3 the test mAP is 44.7%, at
+  0.1 it is 53.1%, so box placement is also loose. In cells that hold an object the class is
+  right 94% / 56% / 74% of the time on test.
+- Quantization: calibrated scales, activation fraction bits [8,5,5,5,6,6,7,6], weight fraction
+  bits [4,8,8,8,9,9,6], shifts [7,8,8,7,9,8,7]. Six epochs only, as a test of the path: 30.94%.
+- Export: the integer golden model (`model.py`) gives 30.94% and differs from the quantized
+  PyTorch forward pass on 0 of 274,688 output values. Flash image 411,511 bytes.
+- Code state: before `--train`, `--balance`, `--head` existed; equivalent to the defaults now.
+
+## R2: VOC + COCO, YOLOv1 loss (2026-12-09)
+
+```bash
+python train/train.py float --epochs 60 --train voc,coco --restart
+```
+
+- 44,412 training images. Best 34.38% at epoch 55; 33.71% at epoch 60. About 95 s per epoch.
+- Diagnosis at epoch 60: first 2,000 training images (all VOC) 37.2%, test 33.7%. No overfitting
+  any more; the training loss was still falling, so the fit is the limit. Test mAP at IoU 0.3 is
+  47.1%, at 0.1 55.1%.
+- Person improved by 9 points over R1, car did not, chair stayed near 4%. The COCO subset is
+  mostly people.
+
+## R3: as R2 plus class-balanced sampling, continued from R2 (2026-12-09, stopped)
+
+```bash
+python train/train.py float --epochs 72 --lr 1e-3 --train voc,coco --balance 0.5 \
+    --init <R2 best checkpoint> --restart
+```
+
+- Sampling weights: person 1.0, chair 2.42, car 3.34 (an image takes its rarest class's weight).
+- Stopped by hand after epoch 6 to free the CPU for R4. Only evaluation: 32.79% at epoch 5
+  (51.3, 5.0, 42.1), during the high-learning-rate part of the schedule. Not a result about
+  balancing either way.
+
+## R4: VOC + COCO, balanced, CIoU + cross-entropy (2026-12-09, in progress)
+
+```bash
+python train/train.py float --epochs 60 --train voc,coco --balance 0.5 --head sigmoid --restart
+```
+
+- Same as R2 except the loss and the sampling, so the two changes are not separated.
+- Loss: 5 x CIoU on the box, cross-entropy on confidence (target = IoU with the object's box,
+  no-object cells weighted 0.5) and on each class. All eight outputs per cell pass through a
+  sigmoid; the last layer holds logits with 4 fractional bits.
+- So far: 23.1% at epoch 5 and 30.0% at epoch 10 (R2 had 12.4% and 20.3%).

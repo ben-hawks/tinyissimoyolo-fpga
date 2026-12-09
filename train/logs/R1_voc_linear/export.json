@@ -1,0 +1,57 @@
+{
+ "dataset": "Pascal VOC 07+12 trainval -> 07 test; person, chair, car; 1-3 objects per image",
+ "train_images": 6609,
+ "test_images": 2146,
+ "float_map": 0.3142,
+ "qat_map": 0.3094,
+ "qat_ap": [
+  0.4467,
+  0.0438,
+  0.4375
+ ],
+ "golden_map": 0.3094,
+ "golden_ap": [
+  0.4467,
+  0.0438,
+  0.4375
+ ],
+ "output_values_differing": 0,
+ "output_values_total": 274688,
+ "scales": {
+  "fa": [
+   8,
+   5,
+   5,
+   5,
+   6,
+   6,
+   7,
+   6
+  ],
+  "fw": [
+   4,
+   8,
+   8,
+   8,
+   9,
+   9,
+   6
+  ]
+ },
+ "shifts": [
+  7,
+  8,
+  8,
+  7,
+  9,
+  8,
+  7
+ ],
+ "flash_bytes": 411511,
+ "classes": [
+  "person",
+  "chair",
+  "car"
+ ],
+ "paper_map": 0.585
+}

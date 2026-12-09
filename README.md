@@ -18,6 +18,17 @@ The FPGA tools are expected in `tools/oss-cad-suite` (OSS CAD Suite; `source env
 The models in `sim/` were written from the datasheets' command descriptions by the same author
 as the RTL, so simulation cannot catch a shared misreading. The board test is the real check.
 
+## Documentation
+
+| File | What |
+|---|---|
+| `PLAN.md` | Stages and status |
+| `docs/PAPER_COMPARISON.md` | Every choice against the original paper: stated, inferred, ours or different; open questions for the authors |
+| `docs/EXPERIMENTS.md` | Every training run: command, data, result, diagnosis |
+| `docs/DESIGN.md` | Arithmetic, memory and flash formats, output decoding, what is verified and how |
+| `docs/versions.txt` | Tools, libraries, dataset sources |
+| `train/README.md` | How to prepare data and train |
+
 ## Simulate and build
 
 ```bash
