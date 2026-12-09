@@ -32,7 +32,7 @@ afterwards: a convolutional head, a modern loss, COCO and a larger input.
 
 | Item | Paper | Here | Status |
 |---|---|---|---|
-| Input | 88x88x3 | 88x88x3 | stated |
+| Input | 88x88x3 | 88x88x3 | stated. A 112x112 variant (`tinyissimo112`) exists in `model.py` as a hardware sizing study only; it is not used or trained (`docs/DESIGN.md`, "Input size study") |
 | Convolutions | 3x3 only, 16 channels rising to 128, max pool stride 2 after each | five 3x3 convs with 16, 32, 64, 128, 128 channels, 2x2 max pool after each | inferred: the only layout we found that meets every stated fact |
 | Dense layers | one 256-unit fully connected layer, then the output | 512 -> 256 -> output | inferred |
 | Parameters | 422k | 421,584 with the 4x4x11 head; 409,248 with the three-class head | inferred; the match to 422k is our evidence for the layout |

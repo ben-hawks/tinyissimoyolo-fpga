@@ -47,7 +47,8 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
     reg [15:0] g_end;                        // output channels finished after this group
     reg [AW-1:0] ocg_base;                   // output address of this group's first channel
     reg [15:0] t, ic, py, px, y, x;
-    reg [1:0]  ky, kx, sub, bcnt, drain;
+    reg [1:0]  ky, kx, sub, bcnt;
+    reg [2:0]  drain;
     reg [7:0]  j;
     reg [AW-1:0] ic_base, waddr;
     reg [P*8-1:0] wword;
@@ -56,7 +57,10 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
     reg signed [31:0] acc  [0:P-1];
     reg signed [16:0] prod [0:P-1];
     reg [7:0]  pmax [0:P-1];
-    reg        v1, v2, inb1;
+    reg        v1, v2, v3, v4, inb0, inb1, inb2;
+    reg [AW-1:0] src_addr_r;                 // tap address, registered before the RAM
+    reg [7:0]  xd;                           // feature-map byte, registered after the RAM
+    reg [P*8-1:0] wd, wd2;                   // the matching weights, delayed to stay aligned
     integer    i, m;
 
     assign busy    = st != S_IDLE;
@@ -78,8 +82,8 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
     wire          dst_we = st == S_WRITE;
     wire [7:0]    a_dout, b_dout;
     wire [7:0]    src_dout = src_b ? b_dout : a_dout;
-    wire [AW-1:0] a_addr = busy ? (src_b ? waddr : src_addr) : (img_we ? img_addr : res_addr);
-    wire [AW-1:0] b_addr = busy ? (src_b ? src_addr : waddr) : res_addr;
+    wire [AW-1:0] a_addr = busy ? (src_b ? waddr : src_addr_r) : (img_we ? img_addr : res_addr);
+    wire [AW-1:0] b_addr = busy ? (src_b ? src_addr_r : waddr) : res_addr;
     ram_sp #(.AW(AW), .DEPTH(BUF_A_BYTES)) buf_a (.clk(clk), .we(busy ? (src_b && dst_we) : img_we), .addr(a_addr),
                              .din(busy ? pmax[j[3:0]] : img_data), .dout(a_dout));
     ram_sp #(.AW(AW), .DEPTH(BUF_B_BYTES)) buf_b (.clk(clk), .we(busy && !src_b && dst_we), .addr(b_addr), .din(pmax[j[3:0]]), .dout(b_dout));
@@ -94,13 +98,24 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
         end
     endfunction
 
-    // Multiply-accumulate pipeline: address -> RAM data -> product -> accumulator.
+    // Multiply-accumulate pipeline, one tap per clock:
+    //   S_MAC: tap address computed; filter RAM addressed by t
+    //   +1: tap address registered and presented to the feature-map RAM; filter RAM data out
+    //   +2: feature-map RAM data out
+    //   +3: data and (twice-delayed) weights registered; product computed
+    //   +4: product registered; accumulated
+    // The address register keeps the tap arithmetic out of the RAMs' address and write-enable
+    // decode, and the data register keeps the read multiplexer (one input per block RAM of the
+    // buffer) out of the multiplier's path.
     always @(posedge clk) begin
-        v1 <= st == S_MAC; inb1 <= inb; v2 <= v1;
+        src_addr_r <= src_addr;
+        v1 <= st == S_MAC; v2 <= v1; v3 <= v2; v4 <= v3;
+        inb0 <= inb; inb1 <= inb0; inb2 <= inb1;
+        xd <= src_dout; wd <= filt_dout; wd2 <= wd;
         for (i = 0; i < P; i = i + 1) begin
-            prod[i] <= inb1 ? $signed({1'b0, src_dout}) * $signed(filt_dout[8*i +: 8]) : 17'sd0;
+            prod[i] <= inb2 ? $signed({1'b0, xd}) * $signed(wd2[8*i +: 8]) : 17'sd0;
             if (st == S_PIX) acc[i] <= bias[i];
-            else if (v2) acc[i] <= acc[i] + prod[i];
+            else if (v4) acc[i] <= acc[i] + prod[i];
         end
     end
 
@@ -144,7 +159,7 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
                 if (k3 && ky != 2) ky <= ky + 1;
                 else begin ky <= 0; ic <= ic + 1; ic_base <= ic_base + hw[AW-1:0]; end
             end
-            if (t == nt - 1) begin drain <= 2; st <= S_DRAIN; end
+            if (t == nt - 1) begin drain <= 4; st <= S_DRAIN; end
         end
         S_DRAIN: begin drain <= drain - 1; if (drain == 1) st <= S_POST; end
         S_POST: begin
