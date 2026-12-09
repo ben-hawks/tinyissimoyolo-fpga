@@ -5,14 +5,14 @@ module flash_test #(
     parameter [23:0] ADDR = 24'h200000,
     parameter [23:0] LEN  = 24'd421632,
     parameter [23:0] EXPECT_ID = 24'hEF4017,     // W25Q64JV
-    parameter DUAL = 1,
+    parameter MODE = 1,
     parameter UART_DIV = 217,
     parameter REPORT_CYCLES = 25_000_000
 ) (
     input  wire clk,
     input  wire rst,
     output wire cs_n, sck, io0_o, io0_oe,
-    input  wire io0_i, io1_i,
+    input  wire io0_i, io1_i, io2_i, io3_i,
     output wire uart_tx,
     output reg  done,
     output wire id_ok,
@@ -29,9 +29,9 @@ module flash_test #(
     reg  [23:0] count;
     wire [31:0] crc_next;
 
-    flash_stream #(.DUAL(DUAL)) fs (.clk(clk), .rst(rst), .id_start(id_start), .id(id), .id_valid(id_valid),
+    flash_stream #(.MODE(MODE)) fs (.clk(clk), .rst(rst), .id_start(id_start), .id(id), .id_valid(id_valid),
         .start(start), .addr(ADDR), .len(LEN), .data(data), .valid(valid), .ready(1'b1), .busy(busy),
-        .cs_n(cs_n), .sck(sck), .io0_o(io0_o), .io0_oe(io0_oe), .io0_i(io0_i), .io1_i(io1_i));
+        .cs_n(cs_n), .sck(sck), .io0_o(io0_o), .io0_oe(io0_oe), .io0_i(io0_i), .io1_i(io1_i), .io2_i(io2_i), .io3_i(io3_i));
     crc32_byte c (.crc_in(crc), .d(data), .crc_out(crc_next));
     assign id_ok = done && id_r == EXPECT_ID;
 

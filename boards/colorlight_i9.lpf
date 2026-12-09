@@ -33,3 +33,18 @@ IOBUF  PORT "psram_dq[0]" IO_TYPE=LVCMOS33;
 IOBUF  PORT "psram_dq[1]" IO_TYPE=LVCMOS33;
 IOBUF  PORT "psram_dq[2]" IO_TYPE=LVCMOS33;
 IOBUF  PORT "psram_dq[3]" IO_TYPE=LVCMOS33;
+
+# External QSPI NOR flash breakout on header P2. Pull-ups keep WP#/HOLD# (IO2/IO3) inactive
+# whenever the FPGA is not driving them.
+LOCATE COMP "xflash_cs_n"  SITE "P18";
+LOCATE COMP "xflash_sck"   SITE "U18";
+LOCATE COMP "xflash_io[0]" SITE "U17";
+LOCATE COMP "xflash_io[1]" SITE "T17";
+LOCATE COMP "xflash_io[2]" SITE "M17";
+LOCATE COMP "xflash_io[3]" SITE "P17";
+IOBUF  PORT "xflash_cs_n"  IO_TYPE=LVCMOS33 PULLMODE=UP;
+IOBUF  PORT "xflash_sck"   IO_TYPE=LVCMOS33;
+IOBUF  PORT "xflash_io[0]" IO_TYPE=LVCMOS33 PULLMODE=UP;
+IOBUF  PORT "xflash_io[1]" IO_TYPE=LVCMOS33 PULLMODE=UP;
+IOBUF  PORT "xflash_io[2]" IO_TYPE=LVCMOS33 PULLMODE=UP;
+IOBUF  PORT "xflash_io[3]" IO_TYPE=LVCMOS33 PULLMODE=UP;

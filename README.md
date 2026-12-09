@@ -4,7 +4,9 @@ Plan and status: `PLAN.md`. So far this holds the external-memory building block
 
 | Path | What | State |
 |---|---|---|
-| `rtl/flash_stream.v` | Sequential SPI NOR reader, plain or dual-output read | Simulated |
+| `model.py` | Integer golden model, flash image writer, layer table generator | Used by the sims |
+| `rtl/yolo_core.v` | The CNN engine | Simulated bit-exact, full network included; places at 51 MHz |
+| `rtl/flash_stream.v` | Sequential SPI NOR reader: plain, dual- or quad-output read | Simulated |
 | `rtl/psram_qspi.v` | QSPI PSRAM controller (APS6404L-style commands) | Simulated |
 | `rtl/flash_test.v`, `rtl/psram_test.v` | Self-checking tests that report over UART | Simulated |
 | `rtl/i9_*_top.v`, `boards/colorlight_i9.lpf` | Colorlight i9 v7.2 top levels and pins | Builds; **not run on a board** |
@@ -17,13 +19,15 @@ as the RTL, so simulation cannot catch a shared misreading. The board test is th
 
 ```bash
 source env.sh
-python yolo/sim/run.py        # 4 tests, each prints PASS
-yolo/build_i9.sh              # -> yolo/build/i9_flash.bit, yolo/build/i9_psram.bit
+python yolo/sim/run.py        # memory tests: 5 lines, each PASS
+python yolo/sim/run_core.py   # engine vs. golden model on two small networks (seconds)
+python yolo/sim/run_core.py tinyissimo   # the full network (about 2 minutes)
+yolo/build_i9.sh              # -> yolo/build/i9_{flash,psram,extflash}.bit
 ```
 
 ## Running on the Colorlight i9 (v7.2, with the extension board)
 
-Both tests report on the UART at 115200 baud about once a second, and on LED D2: slow blink
+All three tests report on the UART at 115200 baud about once a second, and on LED D2: slow blink
 (about 0.7 Hz) is pass, fast blink (about 6 Hz) is fail, steady is still running.
 
 **Check first:** `uart_tx` is on J17, which I believe is the extension board's USB serial port
@@ -50,6 +54,28 @@ openFPGALoader -b colorlight-i9 -f -o 0x200000 yolo/build/flash_test.bin
 ```
 
 - `CYC` is 25 MHz clock cycles for the read; simulation predicts about 3.8 million (152 ms).
+
+### External flash test (breakout on header P2, quad mode)
+
+`i9_extflash.bit` reads the JEDEC ID and 421,632 bytes from offset 0 in quad-output mode. It
+expects a W25Q128JV (`ID=EF4018`; a W25Q64JV reports EF4017 and the LED then blinks fast even
+though the read works). A blank part gives `CRC=6B1ACCAD`. Quad mode needs the quad-enable bit,
+which -IQ parts ship with; if the CRC is wrong but the ID is right, that bit is the first suspect.
+Simulation predicts `CYC` of about 2.1 million.
+
+| Flash pin (SOIC-8) | Signal | FPGA ball |
+|---|---|---|
+| 1 | CS# | P18 |
+| 2 | DO / IO1 | T17 |
+| 3 | WP# / IO2 | M17 |
+| 4 | GND | GND |
+| 5 | DI / IO0 | U17 |
+| 6 | CLK | U18 |
+| 7 | HOLD# / IO3 | P17 |
+| 8 | VCC | 3V3 |
+
+There is no way yet to write the external flash from the FPGA, so this checks the ID, the quad
+read path and its speed, not stored data. A writer comes with stage Y5.
 
 ### PSRAM test
 

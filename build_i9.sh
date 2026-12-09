@@ -3,10 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
-for t in "${@:-flash psram}"; do for name in $t; do
+for t in "${@:-flash psram extflash}"; do for name in $t; do
   top=i9_${name}_top
   case $name in
     flash) src="rtl/uart_msg.v rtl/crc32.v rtl/flash_stream.v rtl/flash_test.v rtl/$top.v" ;;
+    extflash) src="rtl/uart_msg.v rtl/crc32.v rtl/flash_stream.v rtl/flash_test.v rtl/$top.v" ;;
     psram) src="rtl/uart_msg.v rtl/psram_qspi.v rtl/psram_test.v rtl/$top.v" ;;
   esac
   yosys -q -l build/$name.yosys.log -p "read_verilog -I rtl $src; synth_ecp5 -top $top -json build/$name.json"

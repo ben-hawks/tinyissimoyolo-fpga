@@ -22,6 +22,9 @@ that satisfies all of that is below, and it comes to **421,584 parameters with b
 | fc2 (WiderFace head, 4x4x11) | 256 | 176 | 45,232 | 0.05 M |
 | Total | | | 421,584 | 34.0 M |
 
+We build the **three-class head** (4x4 grid x (5 + 3) = 128 outputs, as the paper's PascalVOC
+variant): fc2 is 256 -> 128 and the total is 409,248 parameters. One class is the fallback.
+
 Cross-check: the paper reports 5.5 ms at 50 MHz and about 107 MACs per cycle on the MAX78000,
 which is about 29 M MACs. Padding 1, ReLU, and whether batch norm is folded are assumptions.
 The public ETH-PBL/TinyissimoYOLO repository holds later, different variants (v1.3, v5, v8).
@@ -40,25 +43,36 @@ No pretrained weights for the original were found, so real weights mean training
 
 ## Stages
 
-- [x] **Y0. Memory tests in simulation.** Flash reader (plain and dual-output read) and QSPI
+- [x] **Y0. Memory tests in simulation.** Flash reader (plain, dual- and quad-output read) and QSPI
       PSRAM controller, each with a test design and a behavioral model. `python yolo/sim/run.py`.
 - [ ] **Y1. Memory tests on the Colorlight i9.** Bitstreams build (`yolo/build_i9.sh`); needs
       Ben and the board. See `yolo/README.md`. Gate: flash CRC matches, PSRAM reports 0 errors.
-- [ ] **Y2. Golden model.** Integer model of the table above in the style of `bench/spec.py`
-      (8-bit weights and activations, per-layer shifts), random weights first, with test vectors
-      and a flash image writer.
-- [ ] **Y3. Conv engine in simulation.** One engine: filter buffer, window addressing over a
-      stored feature map, N multipliers, accumulate, shift, ReLU, fused 2x2 max pool; the two fully
-      connected layers reuse it. Weights from the flash model. Gate: bit-exact on every layer.
-- [ ] **Y4. Place and route** for the 45F, CABGA256 and CABGA381: LUTs, block RAM, Fmax, frame time.
-- [ ] **Y5. On the i9:** weights in flash, image in over UART, detections out over UART.
+- [x] **Y2. Golden model.** `yolo/model.py`: integer model (unsigned 8-bit activations, signed
+      8-bit weights, 32-bit biases, one shift per layer, saturating), random weights with
+      calibrated shifts, flash image writer, and the layer table for the RTL.
+- [x] **Y3. Conv engine in simulation.** `yolo/rtl/yolo_core.v`: 16 output channels at a time,
+      one feature-map byte per cycle against 16 weights, fused 2x2 max pool, dense layers as 1x1
+      convolutions, weights streamed from the flash model. **Bit-exact** on two small networks
+      and on the full network with random weights (128/128 output bytes);
+      `python yolo/sim/run_core.py tiny odd tinyissimo`.
+- [x] **Y4. Place and route** (first pass, one seed, 45F, core plus flash reader): 8,187
+      `TRELLIS_COMB` (18%), 1,878 FF, 47 of 108 block RAMs, 18 of 72 multipliers, 51.3 MHz against a
+      50 MHz target on CABGA256 and CABGA381. Frame time from simulation: 5.76 M cycles with
+      dual-mode flash, so 115 ms at 50 MHz; about 64% of that is reading weights. Quad mode reads
+      a byte in 5 cycles instead of 9, which should bring a frame to roughly 4.1 M cycles (82 ms).
+- [ ] **Y5. On the i9:** weights in flash, image in over UART, detections out over UART. The
+      camera PMOD (OV2640) can replace the UART image input afterwards.
+- [ ] **Speed, when it matters:** SCK at the full clock rate, a PLL above 50 MHz once the tap
+      address path is pipelined, and more multipliers per output group.
 - [ ] **Y6. Real weights:** train on WiderFace or a small custom set with QAT, export to the
       golden model's format.
 - [ ] **Y7 (optional). alkaid for conv1.** Its 432 weights are constants and conv1 is 10% of the
       MACs; a `da` kernel fed by line buffers could run it while the camera streams. Low priority.
 
-## Open questions for Ben
+## Decided with Ben (2026-12-09)
 
-- Which UART pins and PMOD wiring the i9 setup really has (see `yolo/README.md`).
-- Input source for Y5: UART image upload first, OV2640 later?
-- One class (faces) or the three-class head?
+- He has the i9 extension board, plus breakouts of the PCB's PSRAM and NOR flash for a breadboard.
+- Y5 takes the image over UART first; the camera PMOD comes later.
+- Three classes if feasible, one class as the fallback.
+
+Still open: whether `uart_tx` on J17 is right for his extension board.
