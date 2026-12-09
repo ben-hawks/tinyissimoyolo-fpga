@@ -33,7 +33,8 @@ No pretrained weights for the original were found, so real weights mean training
 ## Budgets on the 45F
 
 - **Feature maps:** the largest pair is conv1's input (23 kB) and output (31 kB). Two ping-pong
-  buffers of 32 kB each are 0.5 Mbit of the 1.94 Mbit of block RAM.
+  buffers of 32 kB each are 0.5 Mbit of the 1.94 Mbit of block RAM. (Since 2026-12-09 each buffer
+  is sized to its largest map: 23,232 and 30,976 bytes, 28 block RAMs.)
 - **Weights:** 422 kB, read from flash once per frame in layer order. The loop order is one
   output filter at a time, so only one filter (at most 1,152 bytes) is held on chip.
 - **Compute:** 34 M MACs. With 16 multipliers at 50 MHz that is about 42 ms; with 64, about 11 ms.
@@ -55,9 +56,12 @@ No pretrained weights for the original were found, so real weights mean training
       convolutions, weights streamed from the flash model. **Bit-exact** on two small networks
       and on the full network with random weights (128/128 output bytes);
       `python sim/run_core.py tiny odd tinyissimo`.
-- [x] **Y4. Place and route** (first pass, one seed, 45F, core plus flash reader): 8,187
+- [x] **Y4. Place and route** (45F, core plus flash reader): first pass, one seed, 8,187
       `TRELLIS_COMB` (18%), 1,878 FF, 47 of 108 block RAMs, 18 of 72 multipliers, 51.3 MHz against a
-      50 MHz target on CABGA256 and CABGA381. Frame time from simulation: 5.76 M cycles with
+      50 MHz target on CABGA256 and CABGA381. With per-network buffers (2026-12-09, five seeds,
+      CABGA381): 8,032 `TRELLIS_COMB`, 43 block RAMs, 51.1 to 54.7 MHz. A 112x112 input was
+      studied and not adopted: it fits (59 block RAMs) but reaches only 40 to 47 MHz
+      (`docs/DESIGN.md`, "Input size study"). Frame time from simulation: 5.76 M cycles with
       dual-mode flash, so 115 ms at 50 MHz; about 64% of that is reading weights. Quad mode reads
       a byte in 5 cycles instead of 9, which should bring a frame to roughly 4.1 M cycles (82 ms).
 - [ ] **Y5. On the i9:** weights in flash, image in over UART, detections out over UART. The
