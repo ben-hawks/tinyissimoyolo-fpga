@@ -1,0 +1,35 @@
+# Colorlight i9 v7.2 (LFE5U-45F-6BG381C) on the Muse Lab extension board.
+# Clock, LED and flash pins: wuxx/Colorlight-FPGA-Projects colorlight_i9_v7.x.md.
+# UART: assumed to be the extension board's DAPLink serial port as on the i5 (J17) - NOT CONFIRMED.
+# PSRAM: my own choice of six pins on header P2; wire the part to match (see yolo/README.md).
+LOCATE COMP "clk_i" SITE "P3";
+IOBUF  PORT "clk_i" IO_TYPE=LVCMOS33;
+FREQUENCY PORT "clk_i" 25 MHZ;
+
+LOCATE COMP "led" SITE "L2";
+IOBUF  PORT "led" IO_TYPE=LVCMOS33;
+
+LOCATE COMP "uart_tx" SITE "J17";
+IOBUF  PORT "uart_tx" IO_TYPE=LVCMOS33;
+
+# On-board W25Q64JV. Its clock is MCLK (U3), driven through USRMCLK, so it has no LOCATE.
+LOCATE COMP "flash_cs_n" SITE "R2";
+LOCATE COMP "flash_mosi" SITE "W2";
+LOCATE COMP "flash_miso" SITE "V2";
+IOBUF  PORT "flash_cs_n" IO_TYPE=LVCMOS33;
+IOBUF  PORT "flash_mosi" IO_TYPE=LVCMOS33;
+IOBUF  PORT "flash_miso" IO_TYPE=LVCMOS33;
+
+# External QSPI PSRAM on header P2.
+LOCATE COMP "psram_ce_n"  SITE "G20";
+LOCATE COMP "psram_sck"   SITE "K20";
+LOCATE COMP "psram_dq[0]" SITE "J20";
+LOCATE COMP "psram_dq[1]" SITE "L18";
+LOCATE COMP "psram_dq[2]" SITE "L20";
+LOCATE COMP "psram_dq[3]" SITE "M18";
+IOBUF  PORT "psram_ce_n"  IO_TYPE=LVCMOS33 PULLMODE=UP;
+IOBUF  PORT "psram_sck"   IO_TYPE=LVCMOS33;
+IOBUF  PORT "psram_dq[0]" IO_TYPE=LVCMOS33;
+IOBUF  PORT "psram_dq[1]" IO_TYPE=LVCMOS33;
+IOBUF  PORT "psram_dq[2]" IO_TYPE=LVCMOS33;
+IOBUF  PORT "psram_dq[3]" IO_TYPE=LVCMOS33;
