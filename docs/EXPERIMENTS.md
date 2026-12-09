@@ -37,6 +37,7 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R2 | VOC + COCO | YOLOv1 | 60 | 34.4 / 53.8, 4.4, 45.0 | not run |
 | R3 | VOC + COCO, balanced | YOLOv1 | stopped at 6 of 72 | 32.8 at epoch 5 | not run |
 | R4 | VOC + COCO, balanced | CIoU + cross-entropy | 60 | 37.8 / 52.5, 6.5, 54.4 | 37.0 / 52.6, 6.3, 52.2 (10 epochs) |
+| R5 | as R4, continued from R4 | CIoU + cross-entropy | 60 + 90 | in progress | |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -111,5 +112,29 @@ python sim/run_core.py trained:0
   `weights/`.
 - Engine: the RTL simulated with this flash image on test image 0 gives the 128 output bytes
   stored at export (5,762,405 cycles). One image; nothing on hardware.
+- Diagnosis of the kept float checkpoint (epoch 50), mAP at IoU 0.5 / 0.3 / 0.1:
+  2,000 VOC training images 45.0 / 58.0 / 65.7 (chair 20.8 at 0.5); 2,000 COCO training images
+  33.8 / 47.6 / 57.3 (chair 12.6); test 37.8 / 49.3 / 56.5 (chair 6.5 / 15.3 / 23.3). In cells
+  that hold an object the class is right 90% / 74% / 88% of the time on test, and the mean
+  confidence there is 0.38 / 0.18 / 0.35 against 0.05 in empty cells. Reading: the network
+  underfits (45% on images it trained on), boxes are loose, and chairs are found with low
+  confidence even in training images.
 - Logs: `train/logs/R4_voccoco_sigmoid_balanced/` (`float_log.json`, `qat_log.json`,
   `export.json`).
+
+## R5: R4 continued for 90 more epochs (2026-12-09, in progress)
+
+```bash
+python train/train.py float --epochs 90 --lr 1e-3 --train voc,coco --balance 0.5 --head sigmoid \
+    --init train/runs_R4/float.pt --val 0 --runs train/runs_R5
+```
+
+- Why: R4's diagnosis shows underfitting, and the paper trains for 350 epochs against our 60.
+  Distillation was the planned next step, but a teacher's labels add little to ground truth the
+  network already cannot fit, and running a large detector over 44,412 images on 4 CPU cores
+  would take most of a day. Longer training tests the cheaper explanation first.
+- Starts from R4's kept checkpoint (`train/runs_R4/float.pt`), new one-cycle schedule with peak
+  learning rate 1e-3 (R4 used 2e-3).
+- `--val 0`: R4 trained on all VOC training images, so a hold-out taken now would not be clean.
+  The checkpoint is again chosen on test; the final-epoch score, which involves no selection,
+  is reported beside it.
