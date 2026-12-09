@@ -36,7 +36,7 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R1 | VOC | YOLOv1 | 300 | 31.4 / 44.7, 3.5, 46.1 | 30.9 / 44.7, 4.4, 43.8 (6 epochs) |
 | R2 | VOC + COCO | YOLOv1 | 60 | 34.4 / 53.8, 4.4, 45.0 | not run |
 | R3 | VOC + COCO, balanced | YOLOv1 | stopped at 6 of 72 | 32.8 at epoch 5 | not run |
-| R4 | VOC + COCO, balanced | CIoU + cross-entropy | 60 | 37.8 / 52.5, 6.5, 54.4 | in progress |
+| R4 | VOC + COCO, balanced | CIoU + cross-entropy | 60 | 37.8 / 52.5, 6.5, 54.4 | 37.0 / 52.6, 6.3, 52.2 (10 epochs) |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -88,6 +88,9 @@ python train/train.py float --epochs 72 --lr 1e-3 --train voc,coco --balance 0.5
 
 ```bash
 python train/train.py float --epochs 60 --train voc,coco --balance 0.5 --head sigmoid --restart
+python train/train.py qat --epochs 10 --eval-every 2 --train voc,coco --balance 0.5 --val 0 --restart
+python train/train.py export
+python sim/run_core.py trained:0
 ```
 
 - Same as R2 except the loss and the sampling, so the two changes are not separated.
@@ -99,4 +102,14 @@ python train/train.py float --epochs 60 --train voc,coco --balance 0.5 --head si
   and 30.0% at epoch 10 against 12.4% and 20.3%) and 3.4 points ahead at the end.
 - Chair is still 6.5%. Not diagnosed further yet (no train-set or lower-IoU scores for this run).
 - Run from the earlier tree's `train.py` (no `--val`); the checkpoint was chosen on test.
-- Log: `train/logs/R4_voccoco_sigmoid_balanced/float_log.json`.
+- Quantization: activation fraction bits [8,4,5,6,6,6,6,4], weight fraction bits
+  [4,7,7,8,8,9,5], shifts [8,6,6,8,8,9,7]. Ten epochs, `--val 0` so the checkpoint is again
+  chosen on test (the log's `val_map` just repeats `map`): 37.03% at epoch 10 (52.6, 6.3, 52.2),
+  0.8 points under float and still rising, so more epochs may recover some of it.
+- Export: the integer golden model gives 37.03% and differs from the quantized PyTorch forward
+  pass on 0 of 274,688 output values. Flash image 411,511 bytes. These are the files in
+  `weights/`.
+- Engine: the RTL simulated with this flash image on test image 0 gives the 128 output bytes
+  stored at export (5,762,405 cycles). One image; nothing on hardware.
+- Logs: `train/logs/R4_voccoco_sigmoid_balanced/` (`float_log.json`, `qat_log.json`,
+  `export.json`).

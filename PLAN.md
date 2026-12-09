@@ -67,7 +67,9 @@ No pretrained weights for the original were found, so real weights mean training
 - [ ] **Y6. Real weights** (in progress; see `train/README.md`). Three classes (person, chair,
       car) as in the paper. Float training, quantization-aware training and export all run, and
       the exported integer model matches the quantized network on every VOC2007 test output.
-      Accuracy is the open part: 34% mAP so far against the paper's 58.5%.
+      Run R4's weights are in `weights/` (37.0% mAP quantized) and the engine reproduces the
+      exported output on a test image in simulation. Accuracy is the open part: the paper
+      reports 58.5%, under a protocol it does not give.
 - [ ] **Y7 (optional). alkaid for conv1.** Its 432 weights are constants and conv1 is 10% of the
       MACs; a `da` kernel fed by line buffers could run it while the camera streams. Low priority.
 

@@ -36,6 +36,7 @@ source env.sh
 python sim/run.py        # memory tests: 5 lines, each PASS
 python sim/run_core.py   # engine vs. golden model on two small networks (seconds)
 python sim/run_core.py tinyissimo   # the full network (about 2 minutes)
+python sim/run_core.py trained:0    # the trained weights in weights/ on test image 0
 ./build_i9.sh              # -> build/i9_{flash,psram,extflash}.bit
 ```
 

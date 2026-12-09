@@ -91,7 +91,7 @@ States: idle, per-layer configure, read shift, load weights, load biases, then p
 |---|---|
 | Engine equals the golden model | Icarus simulation, two small networks and the full network with random weights: 128 of 128 output bytes. `python sim/run_core.py tiny odd tinyissimo` |
 | Golden model equals the quantized PyTorch model | `train.py export` on the whole test set: 0 of 274,688 outputs differ (run R1) |
-| Engine with trained weights | **not simulated yet** |
+| Engine with trained weights | Icarus simulation of run R4's exported `weights/tinyissimo_voc3.bin` on VOC2007 test image 0: 128 of 128 output bytes equal the output stored at export, 5,762,405 cycles. One image only. `python sim/run_core.py trained:0` |
 | Fits and meets 50 MHz on the 45F | one nextpnr seed: 8,187 LUT cells, 1,878 FF, 47 block RAMs, 18 multipliers, 51.3 MHz |
 | Frame time | simulation: 5.76 M clocks with dual-mode flash = 115 ms at 50 MHz; quad mode estimated at 4.1 M, not simulated end to end |
 | Flash and PSRAM controllers | simulation only, against models written by the same author from memory of the datasheets. **Nothing has run on a board.** |
