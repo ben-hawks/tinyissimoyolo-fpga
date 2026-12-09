@@ -58,11 +58,11 @@ No pretrained weights for the original were found, so real weights mean training
       `python sim/run_core.py tiny odd tinyissimo`.
 - [x] **Y4. Place and route** (45F, core plus flash reader): first pass, one seed, 8,187
       `TRELLIS_COMB` (18%), 1,878 FF, 47 of 108 block RAMs, 18 of 72 multipliers, 51.3 MHz against a
-      50 MHz target on CABGA256 and CABGA381. With per-network buffers (2026-12-09, five seeds,
-      CABGA381): 8,032 `TRELLIS_COMB`, 43 block RAMs, 51.1 to 54.7 MHz. A 112x112 input was
-      studied and not adopted: it fits (59 block RAMs) but reaches only 40 to 47 MHz
-      (`docs/DESIGN.md`, "Input size study"). Frame time from simulation: 5.76 M cycles with
-      dual-mode flash, so 115 ms at 50 MHz; about 64% of that is reading weights. Quad mode reads
+      50 MHz target on CABGA256 and CABGA381. With per-network buffers and a four-stage MAC
+      pipeline (2026-12-09, five seeds, CABGA381): 8,038 `TRELLIS_COMB`, 2,163 FF, 43 block RAMs,
+      53.7 to 55.3 MHz. A 112x112 input was studied and not adopted: 59 block RAMs, 53.2 to
+      54.9 MHz (it missed 50 MHz before the pipeline change); `docs/DESIGN.md`, "Input size study". Frame time from simulation: 5.79 M cycles with
+      dual-mode flash, so 116 ms at 50 MHz; about 64% of that is reading weights. Quad mode reads
       a byte in 5 cycles instead of 9, which should bring a frame to roughly 4.1 M cycles (82 ms).
 - [ ] **Y5. On the i9:** weights in flash, image in over UART, detections out over UART. The
       camera PMOD (OV2640) can replace the UART image input afterwards.

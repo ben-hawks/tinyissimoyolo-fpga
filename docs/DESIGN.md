@@ -77,8 +77,24 @@ reference is `decode()` and `detections()` in `train/train.py`.
 - Weights are read from flash once per frame, in the order above, so nothing but the current
   group's filter is held on chip.
 
-States: idle, per-layer configure, read shift, load weights, load biases, then per pixel: MAC
-(3-stage pipeline: address, RAM read, multiply-accumulate), drain, post-process, write.
+States: idle, per-layer configure, read shift, load weights, load biases, then per pixel: MAC,
+drain (4 cycles), post-process, write.
+
+The MAC pipeline takes one tap per clock and has four register stages after the S_MAC cycle that
+computes the tap address (since 2026-12-09; it was address, RAM read, multiply-accumulate before):
+
+| Clock | Feature map | Weights |
+|---|---|---|
+| S_MAC | tap address computed | filter RAM addressed by tap index `t` |
+| +1 | address registered, presented to the feature-map RAM | filter RAM data out |
+| +2 | feature-map RAM data out | delayed one clock |
+| +3 | data registered; 16 products computed | delayed a second clock |
+| +4 | products registered; added to the accumulators | |
+
+The address register keeps the tap arithmetic out of the block RAMs' address and write-enable
+decode. The data register keeps the read multiplexer (one input per block RAM of a buffer) out of
+the multiplier's path. Each costs one clock per output pixel (each of the four pooled positions),
+about 0.25% of a frame. The arithmetic is unchanged.
 
 ## Memory interfaces
 
@@ -102,54 +118,78 @@ The final map becomes 3x3x128, so fc1 has 1,152 inputs instead of 512.
 | MACs per frame | 34.0 M | 56.3 M |
 | Flash image | 411,511 bytes | 575,351 bytes |
 | Feature-map buffers A / B | 23,232 / 30,976 bytes | 37,632 / 50,176 bytes |
-| Simulated frame, dual-mode flash | 5,762,405 cycles (115 ms at 50 MHz) | 8,769,317 cycles (175 ms at 50 MHz) |
-| `TRELLIS_COMB` (of 43,848) | 8,032 (18%) | 8,379 (19%) |
-| `TRELLIS_FF` | 1,879 | 1,889 |
+| Simulated frame, dual-mode flash | 5,791,413 cycles (116 ms at 50 MHz) | 8,816,981 cycles (176 ms at 50 MHz) |
+| `TRELLIS_COMB` (of 43,848) | 8,038 (18%) | 8,536 (19%) |
+| `TRELLIS_FF` | 2,163 | 2,174 |
 | `DP16KD` block RAMs (of 108) | 43 = 12 + 16 + 15 filter | 59 = 19 + 25 + 15 filter |
 | `MULT18X18D` (of 72) | 18 | 18 |
-| Max frequency, 5 seeds: median (min to max) | **52.9 MHz** (51.1 to 54.7), all 5 pass 50 MHz | **43.8 MHz** (40.1 to 46.8), all 5 fail 50 MHz |
+| Max frequency, 5 seeds: median (min to max) | **54.9 MHz** (53.7 to 55.3), all 5 pass 50 MHz | **54.0 MHz** (53.2 to 54.9), all 5 pass 50 MHz |
+
+These figures are for the current engine, with the four-stage MAC pipeline. The 112 network did
+not meet 50 MHz with the engine as it was; the history is below.
 
 How these are known (2026-12-09, tools in `docs/versions.txt`):
 
-- Cycles: Icarus simulation, `python sim/run_core.py tinyissimo tinyissimo112`, random weights and
-  image, 128 of 128 output bytes equal to `model.py` for both. The trained 88x88 weights
-  (`trained:0`) also still pass after the buffer change, at the same 5,762,405 cycles.
+- Cycles: Icarus simulation, `python sim/run_core.py tiny odd tinyissimo tinyissimo112 trained:0`,
+  all PASS with every output byte equal to `model.py` (128 of 128 for the full networks; random
+  weights and image, and for `trained:0` run R4's exported weights on VOC2007 test image 0).
 - Resources and frequency: placed and routed with `./build_core.sh <net> <seed>`, seeds 1 to 5,
   LFE5U-45F, CABGA381, speed 6, 50 MHz target, core plus flash reader only (not a board design).
-  Resource counts were identical across seeds; only frequency varied. Per seed, 88x88:
-  54.68, 53.66, 52.62, 51.13, 52.87 MHz; 112x112: 46.84, 43.76, 45.08, 40.05, 41.35 MHz.
+  Resource counts are identical across seeds; only frequency varies.
 - The block-RAM counts match the paper estimate of 2,048 bytes per `DP16KD` as 2K x 9:
   ceil(37,632 / 2,048) = 19, ceil(50,176 / 2,048) = 25, filter 2,048 x 128 bits = 15.
 - Nothing here has run on hardware.
 
+Three engine versions were measured, all on the same day with the same tools:
+
+| Engine | Network | LUT cells | FF | Fmax per seed 1-5 (MHz) | Median | Seeds passing 50 MHz | Frame cycles |
+|---|---|---|---|---|---|---|---|
+| c2d597d: 2 register stages after S_MAC | 88x88 | 8,032 | 1,879 | 54.68, 53.66, 52.62, 51.13, 52.87 | 52.9 | 5 | 5,762,405 |
+| | 112x112 | 8,379 | 1,889 | 46.84, 43.76, 45.08, 40.05, 41.35 | 43.8 | 0 | 8,769,317 |
+| + data register after the RAM | 88x88 | 7,977 | 2,017 | 53.71, 54.88, 53.24, 54.55, 52.72 | 53.7 | 5 | 5,776,909 |
+| | 112x112 | 8,568 | 2,027 | 49.62, 45.67, 47.33, 45.96, 51.51 | 47.3 | 1 | 8,793,149 |
+| + address register (current) | 88x88 | 8,038 | 2,163 | 53.73, 55.01, 54.53, 55.27, 54.86 | 54.9 | 5 | 5,791,413 |
+| | 112x112 | 8,536 | 2,174 | 53.17, 53.99, 54.90, 54.61, 53.73 | 54.0 | 5 | 8,816,981 |
+
+Block RAMs (43 and 59) and multipliers (18) were the same in all three.
+
 What it shows:
 
-- **The 112 network fits but misses 50 MHz on every seed** (about 13% short at the median). In
-  four of the five seeds the critical path runs from a feature-map block RAM's read port through
-  the read-data multiplexer across that buffer's 19 or 25 RAMs, into a multiplier, to the
-  `prod` register; in the fifth (seed 2) it runs from the tap counter `ky` through the tap
-  address arithmetic to a buffer-B RAM's write enable. Routing is 10.6 to 14.5 ns of each 21 to
-  25 ns path: the larger buffers spread over more of the die. The 88x88 build's worst paths are of
-  the same kinds (seed 3 is RAM read to `prod`), with 1 to 4.7 MHz of margin. A register after the
-  feature-map RAM read (one more MAC pipeline stage) is the obvious fix; it has not been tried.
-- At the 112 median of 43.8 MHz a frame would take 200 ms; at 50 MHz it would take 175 ms, of
-  which about 5.18 M cycles (59%) are flash reads at 9 cycles per byte.
-- Logic barely grows (+4% LUTs); the cost is block RAM (+16) and the timing above.
-- The new 88x88 numbers agree with the earlier single-seed result (8,187 LUTs, 1,878 FF, 47 block
-  RAMs, 18 multipliers, 51.3 MHz) except where the buffer change explains the difference: 4 fewer
-  block RAMs (12 + 16 instead of 16 + 16) and 155 fewer LUTs (presumably the smaller read multiplexer; not checked). 51.3 MHz is
-  within the new five-seed range.
-- `build_core.sh` exits 0 when timing fails; read the `Max frequency` line.
+- **With the original engine the 112 network fit but missed 50 MHz on every seed.** In four
+  seeds the critical path ran from a feature-map block RAM's read port, through the read-data
+  multiplexer across that buffer's 19 or 25 RAMs, into a multiplier. In the fifth it ran from the
+  tap counter `ky`, through the tap address arithmetic, to a buffer-B RAM's write enable. Routing
+  was 10.6 to 14.5 ns of each 21 to 25 ns path, because the larger buffers spread over more of the
+  die.
+- Registering the RAM data removed the first path. The address path then limited every 112 seed:
+  from `k3` or `ky` to a buffer-B RAM's write-enable decode, which depends on the address because
+  the buffer spans many RAMs. Registering the address removed that too.
+- **With both registers, both networks meet 50 MHz on all five seeds**, and the 112 network is
+  within 1 MHz of the 88x88 one. In all ten builds the critical path is now the post-processing
+  step: `shift`, through the shift, clamp and pooling compare, to the `pmax` clock enable (about
+  18.5 ns, two-thirds routing).
+- Cost of the two registers: about 150 flip-flops and 0.5% more cycles per frame. LUT counts moved
+  by less than 2%, up or down.
+- At 50 MHz a 112 frame takes 176 ms against 116 ms for 88x88, 1.52 times as long. About 5.18 M
+  cycles of it (59%) are flash reads at 9 cycles per byte. Logic grows 6%; the real cost is 16 more
+  block RAMs and 40% more flash and weight traffic.
+- The original-engine 88x88 numbers agree with the earlier single-seed result (8,187 LUTs, 1,878 FF,
+  47 block RAMs, 18 multipliers, 51.3 MHz), except where the buffer change explains the difference:
+  4 fewer block RAMs (12 + 16 instead of 16 + 16) and 155 fewer LUTs (presumably the smaller read
+  multiplexer; not checked). 51.3 MHz is within that five-seed range.
+- `build_core.sh` exits 0 when the design meets 50 MHz, 2 (printing `TIMING FAIL`) when it does not,
+  and 1 on a tool error. Before 2026-12-09 it exited 1 for both failures, since nextpnr itself
+  exits non-zero when timing fails.
 
 ## Verified, and not
 
 | Claim | Evidence |
 |---|---|
-| Engine equals the golden model | Icarus simulation, two small networks and the full 88x88 and 112x112 networks with random weights: 128 of 128 output bytes each, after the per-network buffer sizing (2026-12-09). `python sim/run_core.py tiny odd tinyissimo tinyissimo112` |
+| Engine equals the golden model | Icarus simulation, two small networks and the full 88x88 and 112x112 networks with random weights: 128 of 128 output bytes each, with the per-network buffers and the four-stage MAC pipeline (2026-12-09). `python sim/run_core.py tiny odd tinyissimo tinyissimo112` |
 | Golden model equals the quantized PyTorch model | `train.py export` on the whole test set: 0 of 274,688 outputs differ (run R1) |
-| Engine with trained weights | Icarus simulation of run R4's exported `weights/tinyissimo_voc3.bin` on VOC2007 test image 0: 128 of 128 output bytes equal the output stored at export, 5,762,405 cycles. One image only; re-run after the buffer change. `python sim/run_core.py trained:0` |
-| 88x88 fits and meets 50 MHz on the 45F | placed and routed, five nextpnr seeds: 8,032 LUT cells, 1,879 FF, 43 block RAMs, 18 multipliers; 52.9 MHz median, 51.1 MHz worst. Not on a board |
-| 112x112 (study only) | placed and routed, five seeds: fits (8,379 LUT cells, 59 block RAMs) but 43.8 MHz median, 46.8 MHz best, so **fails 50 MHz**. Simulated: 8,769,317 cycles. See "Input size study" |
-| Frame time | simulation: 5.76 M clocks with dual-mode flash = 115 ms at 50 MHz; quad mode estimated at 4.1 M, not simulated end to end |
+| Engine with trained weights | Icarus simulation of run R4's exported `weights/tinyissimo_voc3.bin` on VOC2007 test image 0: 128 of 128 output bytes equal the output stored at export, 5,791,413 cycles. One image only; re-run after the buffer and pipeline changes. `python sim/run_core.py trained:0` |
+| 88x88 fits and meets 50 MHz on the 45F | placed and routed, five nextpnr seeds: 8,038 LUT cells, 2,163 FF, 43 block RAMs, 18 multipliers; 54.9 MHz median, 53.7 MHz worst. Not on a board |
+| 112x112 (study only) | placed and routed, five seeds: 8,536 LUT cells, 2,174 FF, 59 block RAMs, 18 multipliers; 54.0 MHz median, 53.2 MHz worst. It missed 50 MHz on all seeds before the MAC pipeline gained two registers. Simulated: 8,816,981 cycles. See "Input size study" |
+| Frame time | simulation: 5.79 M clocks with dual-mode flash = 116 ms at 50 MHz; quad mode estimated at 4.1 M, not simulated end to end |
 | Flash and PSRAM controllers | simulation only, against models written by the same author from memory of the datasheets. **Nothing has run on a board.** |
 | Colorlight i9 pins, UART pin J17, breakout pinouts | from memory of public pinouts; unconfirmed |
