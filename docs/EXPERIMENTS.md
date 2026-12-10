@@ -42,7 +42,9 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R7 | as R4, deeper network (`tinyissimo_deep`) | CIoU + cross-entropy | 60 | 44.3 / 58.4, 14.1, 60.5 (chosen on validation) | 44.3 / 58.6, 13.5, 60.9 (10 epochs) |
 | R8 | as R4, 11 convolutions (`tinyissimo_deep3`) | CIoU + cross-entropy | 60 | 48.4 / 61.7, 18.8, 64.8 (chosen on validation) | 49.1 / 63.2, 19.1, 65.2 (10 epochs) |
 | R9 | as R4, 14 convolutions (`tinyissimo_deep4`) | CIoU + cross-entropy | 60 | in progress (separate cloud session) | |
-| R10 | as R8, distilled from a larger teacher | | | in progress | |
+| T1 | teacher for R10: ResNet-18, ImageNet-pretrained, same output (not for the FPGA) | CIoU + cross-entropy | 10 | in progress | not applicable |
+| R10 | R8 continued 20 epochs, distilled from T1 | CIoU + cross-entropy + distillation | 60 + 20 | planned | |
+| R10c | R8 continued 20 epochs without a teacher (control for R10) | CIoU + cross-entropy | 60 + 20 | planned | |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -331,4 +333,37 @@ python train/train.py export --runs train/runs_R8
 - Which network the accelerator uses is Ben's decision; `weights/tinyissimo_voc3.*` (R4) stays the
   default until then.
 - Logs: `train/logs/R8_deep3/`.
+
+## R9: 14 convolutions (running in a separate cloud session)
+
+Network `tinyissimo_deep4` in `model.py`: as `tinyissimo_deep3` with a fourth 3x3 convolution in
+each of the 22x22, 11x11 and 5x5 stages; 14 convolutions, 1,405,536 parameters, 152.1 M MACs.
+Estimated about 233 ms per frame on the current engine (cycle model; not simulated). Same recipe
+as R8. Trained in a separate cloud session (its own machine) so it does not share CPUs with R10;
+that session rebuilds the datasets and checks them against the hashes above, and reports on
+branch `r9-deep4`.
+
+## T1, R10, R10c: distillation (2026-12-10, in progress)
+
+Question: does a stronger teacher improve R8's network without changing the hardware?
+
+- Teacher T1 (`train/teacher.py`): torchvision ResNet-18 with ImageNet weights (`IMAGENET1K_V1`),
+  taking the student's 88x88 8-bit input upsampled to 128x128 and ImageNet-normalized; its last
+  stage (512 x 4 x 4) goes through conv 3x3 256 + BN + ReLU and conv 1x1 to the same 8 x 4 x 4
+  logits as the student. Trained with train.py's loss, data, augmentation, class balancing and
+  validation hold-out; AdamW, one-cycle, peak 1e-3, 10 epochs, batch 64.
+  ```bash
+  python train/teacher.py --runs train/runs_T1 --epochs 10 --restart
+  ```
+  The ImageNet weights are pretraining on data outside VOC and COCO; the student never sees them
+  directly, only the teacher's outputs on our training images.
+- Distillation loss (`distill_loss` in `train/train.py`, `--teacher`, `--kd`): on top of the
+  usual loss, cross-entropy towards the teacher's confidence in every cell, and towards its classes
+  and (squared error, weight 5) its box in each cell, weighted by the teacher's confidence. The
+  teacher sees exactly the student's augmented input.
+- R10: R8's float checkpoint continued for 20 epochs with the teacher (`--init
+  train/runs_R8/float.pt --lr 5e-4 --teacher train/runs_T1/teacher.pt`), then quantization-aware
+  training with the teacher, as R8 otherwise.
+- R10c, the control: the same 20 epochs without the teacher, since R8 was still improving at its
+  last epoch and more training alone could explain a gain.
 
