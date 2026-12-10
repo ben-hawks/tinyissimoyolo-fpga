@@ -41,6 +41,8 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R6 | as R4, 112x112 input (`tinyissimo112`) | CIoU + cross-entropy | 60 | 38.0 / 54.4, 7.3, 52.2 (chosen on validation) | not run |
 | R7 | as R4, deeper network (`tinyissimo_deep`) | CIoU + cross-entropy | 60 | 44.3 / 58.4, 14.1, 60.5 (chosen on validation) | 44.3 / 58.6, 13.5, 60.9 (10 epochs) |
 | R8 | as R4, 11 convolutions (`tinyissimo_deep3`) | CIoU + cross-entropy | 60 | 48.4 / 61.7, 18.8, 64.8 (chosen on validation) | 49.1 / 63.2, 19.1, 65.2 (10 epochs) |
+| R9 | as R4, 14 convolutions (`tinyissimo_deep4`) | CIoU + cross-entropy | 60 | in progress (separate cloud session) | |
+| R10 | as R8, distilled from a larger teacher | | | in progress | |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 

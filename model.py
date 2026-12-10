@@ -44,6 +44,13 @@ NETS = {
                                                       conv(128, pool=False), conv(128, pool=False), conv(128),
                                                       conv(128, pool=False), conv(128, pool=False), conv(128),
                                                       fc(256), fc(128)]),
+    # Run R9: as tinyissimo_deep3 with a fourth 3x3 convolution in each of the 22x22, 11x11 and
+    # 5x5 stages; 14 convolutions.
+    'tinyissimo_deep4': dict(inp=(3, 88, 88), layers=[conv(16), conv(32),
+                                                      conv(64, pool=False), conv(64, pool=False), conv(64, pool=False), conv(64),
+                                                      conv(128, pool=False), conv(128, pool=False), conv(128, pool=False), conv(128),
+                                                      conv(128, pool=False), conv(128, pool=False), conv(128, pool=False), conv(128),
+                                                      fc(256), fc(128)]),
     # Small networks for fast simulation.
     'tiny': dict(inp=(3, 8, 8), layers=[conv(16), conv(32), fc(32), fc(16)]),
     'odd': dict(inp=(3, 11, 9), layers=[conv(16), conv(16, pool=False), conv(32), fc(16)]),
