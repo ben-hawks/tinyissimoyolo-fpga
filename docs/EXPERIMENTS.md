@@ -40,7 +40,7 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R5 | as R4, continued from R4 | CIoU + cross-entropy | 60 + 90 | 37.8 / 53.4, 7.2, 52.8 (final epoch 37.7) | not run |
 | R6 | as R4, 112x112 input (`tinyissimo112`) | CIoU + cross-entropy | 60 | 38.0 / 54.4, 7.3, 52.2 (chosen on validation) | not run |
 | R7 | as R4, deeper network (`tinyissimo_deep`) | CIoU + cross-entropy | 60 | 44.3 / 58.4, 14.1, 60.5 (chosen on validation) | 44.3 / 58.6, 13.5, 60.9 (10 epochs) |
-| R8 | as R4, 11 convolutions (`tinyissimo_deep3`) | CIoU + cross-entropy | 60 | in progress | |
+| R8 | as R4, 11 convolutions (`tinyissimo_deep3`) | CIoU + cross-entropy | 60 | 48.4 / 61.7, 18.8, 64.8 (chosen on validation) | 49.1 / 63.2, 19.1, 65.2 (10 epochs) |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -277,7 +277,7 @@ python train/train.py export --runs train/runs_R7
 - Logs: `train/logs/R7_deep/` (`float_log.json`, `qat_log.json`, `export.json`,
   `error_analysis.txt`).
 
-## R8: 11 convolutions, 88x88 (2026-12-10, in progress)
+## R8: 11 convolutions, 88x88 (2026-12-10)
 
 ```bash
 python train/train.py float --epochs 60 --net tinyissimo_deep3 --train voc,coco --balance 0.5 \
@@ -289,8 +289,41 @@ python train/train.py float --epochs 60 --net tinyissimo_deep3 --train voc,coco 
 - Network `tinyissimo_deep3`: conv 16 p, conv 32 p, then three 3x3 convolutions in each of the
   22x22, 11x11 and 5x5 stages (64, 128, 128 channels, the last of each pooling), fc 256, fc 128.
   1,073,440 parameters, 112.7 M MACs, 11 convolutions. Same input, head and output format.
-- Cost, estimated from the cycle model (not yet simulated): about 182 ms per frame at 50 MHz on
-  the new engine (R7's network about 124 ms there, 224 ms on the old engine). Largest filter
+- Cost: 8,787,296 cycles = 176 ms per frame at 50 MHz on the new engine (simulated, random
+  weights; the cycle model had predicted 182 ms). R7's network takes 118 ms there, 224 ms on the
+  old engine. Placed and routed, seed 1: 9,029 LUT cells, 62 block RAMs, 54.2 MHz. Largest filter
   1,152 taps; feature-map buffer A grows from 23,232 to 30,976 bytes (about 4 block RAMs).
 - Same recipe as R7 (validation hold-out of 600 chooses the checkpoint).
+
+Result:
+
+| | mAP | person | chair | car |
+|---|---|---|---|---|
+| Float, epoch 55 (best validation 41.3%) | 48.4 | 61.7 | 18.8 | 64.8 |
+| Float, final epoch 60 | 48.3 | 61.6 | 18.4 | 64.7 |
+| Quantized, after 10 epochs of quantization-aware training | 49.1 | 63.2 | 19.1 | 65.2 |
+| Golden model (`model.py`) on the exported file | 49.1 | 63.2 | 19.1 | 65.2 |
+
+```bash
+python train/train.py float ... --runs train/runs_R8        # stopped at the 2 h limit at epoch 45, resumed
+python train/train.py qat --epochs 10 --eval-every 2 --train voc,coco --balance 0.5 \
+    --head sigmoid --val 0 --runs train/runs_R8 --restart
+python train/train.py export --runs train/runs_R8
+```
+
+- Gain: +4.1 points float over R7 (44.3), +4.8 quantized (R7 44.3); +12.1 quantized over R4
+  (37.0). Chair rose again (13.5 to 19.1 quantized).
+- The quantized model scores above the float one. Quantization-aware training is 10 more epochs
+  at a low rate on all the training data including the 600 validation images (`--val 0`), and the
+  float run had not finished improving; the gain is more training, not quantization. As in R4 and
+  R7, the quantized number is the last epoch's, not a selection.
+- Golden model and quantized network differ on 0 of 274,688 output values. Exported to
+  `weights/tinyissimo_deep3_voc3.{bin,json}` and `_vectors.npz` (1,077,629 bytes).
+- Error analysis (`train/logs/R8_deep3/error_analysis.txt`), float checkpoint: perfect boxes would
+  give 60.0, perfect confidence 55.3, perfect classes 51.5. Small objects (under 5% of the image)
+  are still mostly missed: recall 14.3 person, 15.2 chair, 31.4 car.
+- Not like for like with the paper's 58.5 (see `PAPER_COMPARISON.md`).
+- Which network the accelerator uses is Ben's decision; `weights/tinyissimo_voc3.*` (R4) stays the
+  default until then.
+- Logs: `train/logs/R8_deep3/`.
 

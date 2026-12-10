@@ -1,0 +1,81 @@
+{
+ "classes_and_filter": "person, chair, car; 1-3 objects per image",
+ "train_sets": "voc,coco",
+ "train_images": 44412,
+ "test_set": "Pascal VOC 2007 test",
+ "test_images": 2146,
+ "float_map": 0.4841,
+ "qat_map": 0.4914,
+ "qat_ap": [
+  0.6317,
+  0.1906,
+  0.6517
+ ],
+ "golden_map": 0.4914,
+ "golden_ap": [
+  0.6317,
+  0.1906,
+  0.6517
+ ],
+ "output_values_differing": 0,
+ "output_values_total": 274688,
+ "network": "tinyissimo_deep3",
+ "input": 88,
+ "head": "sigmoid",
+ "output_fraction_bits": 4,
+ "scales": {
+  "fa": [
+   8,
+   5,
+   5,
+   5,
+   6,
+   5,
+   5,
+   6,
+   5,
+   5,
+   5,
+   5,
+   6,
+   4
+  ],
+  "fw": [
+   4,
+   7,
+   7,
+   8,
+   8,
+   8,
+   8,
+   8,
+   9,
+   8,
+   8,
+   9,
+   5
+  ]
+ },
+ "shifts": [
+  7,
+  7,
+  7,
+  7,
+  9,
+  8,
+  7,
+  9,
+  9,
+  8,
+  8,
+  8,
+  7
+ ],
+ "flash_bytes": 1077629,
+ "classes": [
+  "person",
+  "chair",
+  "car"
+ ],
+ "paper_map": 0.585
+}
