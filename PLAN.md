@@ -79,7 +79,9 @@ No pretrained weights for the original were found, so real weights mean training
       Run R4's weights are in `weights/` (37.0% mAP quantized) and the engine reproduces the
       exported output on a test image in simulation. Run R7 (deeper network `tinyissimo_deep`,
       same engine) reaches 44.3% quantized and is also exported and simulated bit-exact; it
-      doubles frame time, so which network the accelerator uses is Ben's call. Accuracy is still
+      doubles frame time, so which network the accelerator uses is Ben's call. Run R8
+      (`tinyissimo_deep3`, 11 convolutions) reaches 49.1% quantized, bit-exact in simulation,
+      176 ms per frame on the engine with quad flash and overlapped loading. Accuracy is still
       open: the paper reports 58.5%, under a protocol it does not give.
 - [ ] **Y7 (optional). alkaid for conv1.** Its 432 weights are constants and conv1 is 10% of the
       MACs; a `da` kernel fed by line buffers could run it while the camera streams. Low priority.

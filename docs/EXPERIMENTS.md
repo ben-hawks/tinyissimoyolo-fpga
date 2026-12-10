@@ -319,6 +319,9 @@ python train/train.py export --runs train/runs_R8
   R7, the quantized number is the last epoch's, not a selection.
 - Golden model and quantized network differ on 0 of 274,688 output values. Exported to
   `weights/tinyissimo_deep3_voc3.{bin,json}` and `_vectors.npz` (1,077,629 bytes).
+- Engine simulation with these weights (quad flash, overlapped loading):
+  `python sim/run_core.py trained@tinyissimo_deep3:N` passes bit-exact (128/128 bytes) on test
+  images 0, 1 and 2, 8,787,296 cycles each (176 ms at 50 MHz). Simulated; not on a board.
 - Error analysis (`train/logs/R8_deep3/error_analysis.txt`), float checkpoint: perfect boxes would
   give 60.0, perfect confidence 55.3, perfect classes 51.5. Small objects (under 5% of the image)
   are still mostly missed: recall 14.3 person, 15.2 chair, 31.4 car.
