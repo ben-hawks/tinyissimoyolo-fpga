@@ -1,0 +1,8 @@
+44412 training images from voc,coco
+600 validation images held out, 43812 left for training
+network tinyissimo_deep4 head sigmoid input 88
+class sampling weights [1.0, 2.42, 3.39]
+/home/user/tinyissimoyolo-fpga/train/train.py:398: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  total += float(loss)
+{"epoch": 1, "loss": 8.5426, "seconds": 163.0}
