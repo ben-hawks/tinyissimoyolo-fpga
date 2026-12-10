@@ -1,7 +1,8 @@
 """Simulate yolo_core against the golden model.
 
 usage: python sim/run_core.py [tiny odd tinyissimo]    random weights and image
-       python sim/run_core.py trained[:N]              exported weights/tinyissimo_voc3.bin on test image N
+       python sim/run_core.py trained[@NET][:N]        exported weights/<NET>_voc3.bin on test image N
+                                                       (NET defaults to tinyissimo)
 """
 import subprocess
 import sys
@@ -15,9 +16,11 @@ RTL = HERE.parent / 'rtl'
 ok = True
 for name in sys.argv[1:] or ['tiny', 'odd']:
     if name.startswith('trained'):
-        index = int(name.partition(':')[2] or 0)
-        out = HERE / 'out' / f'trained{index}'
-        info = model.write_trained(HERE.parent / 'weights' / 'tinyissimo_voc3', index, out)
+        spec, _, index = name.partition(':')
+        index = int(index or 0)
+        net = spec.partition('@')[2] or 'tinyissimo'
+        out = HERE / 'out' / f'trained_{net}_{index}'
+        info = model.write_trained(HERE.parent / 'weights' / f'{net}_voc3', index, out, net)
     else:
         out = HERE / 'out' / name
         info = model.write(name, out)

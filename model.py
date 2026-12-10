@@ -150,13 +150,13 @@ def layers_vh(net, flash_len):
     return '\n'.join(lines) + '\n'
 
 
-def write_trained(stem, index, out_dir):
-    """Simulation files for an exported network: <stem>.bin and vector `index` of <stem>_vectors.npz.
+def write_trained(stem, index, out_dir, name='tinyissimo'):
+    """Simulation files for exported network `name`: <stem>.bin and vector `index` of <stem>_vectors.npz.
 
     The expected output is the one stored at export, so this checks the RTL against the exported
     file and not against a second run of this module."""
     vec = np.load(f'{stem}_vectors.npz')
-    return write('tinyissimo', out_dir, flash=Path(f'{stem}.bin').read_bytes(),
+    return write(name, out_dir, flash=Path(f'{stem}.bin').read_bytes(),
                  image=vec['image'][index].astype(np.int64), result=vec['expect'][index])
 
 
