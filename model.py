@@ -37,6 +37,13 @@ NETS = {
     'tinyissimo_deep': dict(inp=(3, 88, 88), layers=[conv(16), conv(32), conv(64, pool=False), conv(64),
                                                      conv(128, pool=False), conv(128), conv(128, pool=False), conv(128),
                                                      fc(256), fc(128)]),
+    # Run R8: three 3x3 convolutions (the last one pooling) in each of the 22x22, 11x11 and 5x5
+    # stages; 11 convolutions. Sized for the engine with quad flash and overlapped weight loading.
+    'tinyissimo_deep3': dict(inp=(3, 88, 88), layers=[conv(16), conv(32),
+                                                      conv(64, pool=False), conv(64, pool=False), conv(64),
+                                                      conv(128, pool=False), conv(128, pool=False), conv(128),
+                                                      conv(128, pool=False), conv(128, pool=False), conv(128),
+                                                      fc(256), fc(128)]),
     # Small networks for fast simulation.
     'tiny': dict(inp=(3, 8, 8), layers=[conv(16), conv(32), fc(32), fc(16)]),
     'odd': dict(inp=(3, 11, 9), layers=[conv(16), conv(16, pool=False), conv(32), fc(16)]),
