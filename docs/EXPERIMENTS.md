@@ -38,7 +38,7 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R3 | VOC + COCO, balanced | YOLOv1 | stopped at 6 of 72 | 32.8 at epoch 5 | not run |
 | R4 | VOC + COCO, balanced | CIoU + cross-entropy | 60 | 37.8 / 52.5, 6.5, 54.4 | 37.0 / 52.6, 6.3, 52.2 (10 epochs) |
 | R5 | as R4, continued from R4 | CIoU + cross-entropy | 60 + 90 | 37.8 / 53.4, 7.2, 52.8 (final epoch 37.7) | not run |
-| R6 | as R4, 112x112 input (`tinyissimo112`) | CIoU + cross-entropy | 60 | in progress | |
+| R6 | as R4, 112x112 input (`tinyissimo112`) | CIoU + cross-entropy | 60 | 38.0 / 54.4, 7.3, 52.2 (chosen on validation) | not run |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -149,7 +149,7 @@ python train/train.py float --epochs 90 --lr 1e-3 --train voc,coco --balance 0.5
 - Not quantized or exported; `weights/` still holds R4.
 - Log: `train/logs/R5_r4_continued/float_log.json`.
 
-## R6: 112x112 input (2026-12-10, in progress)
+## R6: 112x112 input (2026-12-10)
 
 ```bash
 python train/train.py float --epochs 60 --img 112 --train voc,coco --balance 0.5 --head sigmoid \
@@ -172,3 +172,46 @@ python train/train.py float --epochs 60 --img 112 --train voc,coco --balance 0.5
 - Path check before the run (one epoch each of float and quantization-aware training on VOC,
   then export): the golden model for `tinyissimo112` matched the quantized network on 0 of
   274,688 differing outputs.
+- Result: checkpoint chosen on validation (epoch 55, validation 33.3%) scores 37.99% on test
+  (54.4, 7.3, 52.2); final epoch 37.91%. R4 at 88x88: 37.80%. About 140 to 160 s per epoch.
+  Stopped once at epoch 50 by the 2-hour limit and resumed.
+- What it shows: a 112x112 input gives no gain worth its cost (16 block RAMs, 60 ms per frame).
+  It learns faster early (34.4% against 31.3% at epoch 20) and ends in the same place.
+- Validation (600 VOC 07+12 training images) and test disagree by class: chair 15.4% against
+  7.3%, car 34.5% against 52.2%. The sets are small and drawn differently; not looked into.
+- Not quantized or exported. Log: `train/logs/R6_112/float_log.json`.
+
+## Error analysis after R6 (2026-12-10)
+
+`python train/error_analysis.py train/runs_R6` (and `train/runs_R4`), VOC2007 test, IoU 0.5.
+Columns: mAP / person, chair, car.
+
+| | R6 (112) | R4 (88) |
+|---|---|---|
+| Model | 38.0 / 54.4, 7.3, 52.2 | 37.8 / 52.5, 6.5, 54.4 |
+| Ceiling: ground truth passed through the 4x4 grid, one box per cell | 95.0 / 94.2, 92.7, 98.1 | same |
+| True box put in cells that hold an object | 52.1 / 71.8, 15.7, 68.7 | 51.6 / 72.0, 14.2, 68.6 |
+| True class put in those cells | 41.8 / 55.1, 15.5, 54.8 | 42.3 / 53.6, 15.9, 57.5 |
+| Confidence 1 in those cells, 0 elsewhere | 46.6 / 56.9, 27.1, 55.8 | 44.1 / 53.8, 22.5, 56.1 |
+
+Recall at IoU 0.5 by object size (share of image area), R6, detections scoring over 0.05:
+
+| | under 5% | 5 to 25% | over 25% |
+|---|---|---|---|
+| person (446 / 800 / 794 objects) | 9.4 | 70.4 | 91.7 |
+| chair (79 / 164 / 73) | 12.7 | 45.1 | 45.2 |
+| car (159 / 163 / 295) | 17.6 | 65.0 | 88.5 |
+
+Reading:
+- The output format is not the limit: the grid could reach 95%. 147 of 2,973 objects share a
+  cell with a larger one.
+- No single component is the limit either. Perfect boxes give +14 points, perfect confidence
+  +9, perfect classes +4; each alone leaves the model near 50% or below. The network's features
+  are weak across the board, which fits the underfitting seen on training images.
+- Small objects are mostly missed: 684 of the 2,973 test objects cover under 5% of the image and
+  about 12% of them are found. A larger input did not change that.
+- Chairs are found about as often as medium cars are (45% recall) but score 7% AP, so they are
+  ranked below false alarms; with perfect confidence chair reaches 27%.
+- With R4 (loss), R5 (length) and R6 (input size) all ending at 37.5 to 38%, the remaining
+  suspects are the network's depth and width (five convolutions) and what it starts from
+  (random weights, no pretraining or teacher).
