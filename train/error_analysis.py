@@ -8,7 +8,7 @@ import sys, torch
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
 import train as T
 from pathlib import Path
-run=Path(sys.argv[1]); c=torch.load(run/'float.pt'); T.set_head(c.get('head','linear')); T.set_img(c.get('img',88))
+run=Path(sys.argv[1]); c=torch.load(run/'float.pt'); T.set_head(c.get('head','linear')); T.set_net(T.ckpt_net(c))
 net=T.Net(); net.load_state_dict(c['model']); net.eval()
 img,box=T.load('test'); n=len(img)
 with torch.no_grad(): out=torch.cat([T.activate(net(T.to_pixels(T.plain(img[i:i+500])))) for i in range(0,n,500)]).view(-1,8,4,4)

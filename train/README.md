@@ -9,6 +9,7 @@ python train/train.py qat
 python train/train.py export   # -> weights/tinyissimo_voc3.{bin,json}, checked against model.py
 ```
 
+`--net NAME` trains any network in `model.py`'s `NETS` (for example `tinyissimo_deep`, run R7);
 `--img 112` trains the `tinyissimo112` study network (112x112 input); `qat` and `export` read the
 size from the checkpoint and write `weights/tinyissimo112_voc3.*`.
 

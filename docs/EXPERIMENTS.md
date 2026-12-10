@@ -39,6 +39,7 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R4 | VOC + COCO, balanced | CIoU + cross-entropy | 60 | 37.8 / 52.5, 6.5, 54.4 | 37.0 / 52.6, 6.3, 52.2 (10 epochs) |
 | R5 | as R4, continued from R4 | CIoU + cross-entropy | 60 + 90 | 37.8 / 53.4, 7.2, 52.8 (final epoch 37.7) | not run |
 | R6 | as R4, 112x112 input (`tinyissimo112`) | CIoU + cross-entropy | 60 | 38.0 / 54.4, 7.3, 52.2 (chosen on validation) | not run |
+| R7 | as R4, deeper network (`tinyissimo_deep`) | CIoU + cross-entropy | 60 | in progress | |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -215,3 +216,27 @@ Reading:
 - With R4 (loss), R5 (length) and R6 (input size) all ending at 37.5 to 38%, the remaining
   suspects are the network's depth and width (five convolutions) and what it starts from
   (random weights, no pretraining or teacher).
+
+## R7: deeper network, 88x88 (2026-12-10, in progress)
+
+```bash
+python train/train.py float --epochs 60 --net tinyissimo_deep --train voc,coco --balance 0.5 \
+    --head sigmoid --runs train/runs_R7 --restart
+```
+
+- Why: the error analysis above points at the network's capacity. Ben agreed to try a deeper one.
+- Network `tinyissimo_deep` (in `model.py`): a second 3x3 convolution, without pooling, ahead of
+  the pooled convolution in stages 3, 4 and 5. Layers: conv 16 p, conv 32 p, conv 64, conv 64 p,
+  conv 128, conv 128 p, conv 128, conv 128 p, fc 256, fc 128. Same 88x88 input, widths, head and
+  output format as `tinyissimo`. **A study, not a change to the accelerator.**
+- Cost, from `model.py` and simulation: 741,344 parameters (paper's network: 409,248 with our
+  head), 73.3 M MACs (34.0 M), flash image 744,570 bytes (411,511). The engine runs it unchanged:
+  `python sim/run_core.py tinyissimo_deep` passes bit-exact with random weights in 11,220,999
+  cycles, so about 224 ms per frame at 50 MHz with dual-mode flash (116 ms now). Not placed and
+  routed; the engine and buffers are the same size, so resources should match `tinyissimo`.
+- Same recipe as R4 otherwise, with the 600-image validation hold-out choosing the checkpoint.
+- Path check before the run (one epoch each of float and quantization-aware training on VOC,
+  then export): golden model and quantized network differ on 0 of 274,688 outputs.
+- Code: `train/train.py` now builds its network from `model.py`'s layer list (`--net`), so
+  training and hardware share one definition. Checked that R4's and R6's checkpoints load and
+  score as before (37.80% and 37.99%).

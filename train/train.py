@@ -28,20 +28,29 @@ sys.path.insert(0, str(ROOT))
 import model as hw  # noqa: E402
 
 S, NC, IMG = 4, 3, 88
-CH = [3, 16, 32, 64, 128, 128]
+NET, SPEC = 'tinyissimo', None
 HEAD = 'linear'         # 'linear': YOLOv1 outputs and squared-error loss. 'sigmoid': logits, CIoU + cross-entropy
 OUT_FRAC = 6            # last layer: signed 8-bit with 6 fractional bits, range -2..2 (4 bits, -8..8, for logits)
 
 
-def set_img(size):
-    """Input side in pixels. 88 is the accelerator's network; 112 is the `tinyissimo112` study."""
-    global IMG
-    IMG = size
-    assert f'tinyissimo{"" if size == 88 else size}' in hw.NETS, f'no network for a {size}x{size} input in model.py'
+def set_net(name):
+    """The network to train: a key of model.py's NETS ('tinyissimo' is the accelerator's network;
+    'tinyissimo112' and 'tinyissimo_deep' are studies)."""
+    global NET, SPEC, IMG
+    NET, SPEC = name, hw.NETS[name]
+    IMG = SPEC['inp'][1]
+    assert SPEC['inp'] == (3, IMG, IMG), 'square RGB input expected'
+    assert [l['kind'] for l in SPEC['layers']][-2:] == ['fc', 'fc'], 'two dense layers at the end expected'
+    assert SPEC['layers'][-1]['cout'] == (5 + NC) * S * S
+
+
+def ckpt_net(c):
+    """Network name stored in a checkpoint; older checkpoints only stored the input size."""
+    return c.get('net') or {88: 'tinyissimo', 112: 'tinyissimo112'}[c.get('img', 88)]
 
 
 def net_name():
-    return f'tinyissimo{"" if IMG == 88 else IMG}'
+    return NET
 
 
 def set_head(head):
@@ -219,14 +228,19 @@ def mean_ap(all_dets, boxes, iou_thresh=0.5):
 
 # ---------------------------------------------------------------- model
 class Net(nn.Module):
-    """conv3x3 -> BN -> ReLU -> maxpool, five times; then 512 -> 256 -> 128. BN is folded for QAT."""
+    """The layers of model.py's network NET: conv3x3 -> BN -> ReLU [-> 2x2 maxpool] per conv layer,
+    then dense -> BN -> ReLU and a dense output layer. BN is folded for QAT. Parameter names
+    (convs.N, bns.N, fc1, bn_fc, fc2) are the same for every network."""
 
     def __init__(self):
         super().__init__()
-        self.convs = nn.ModuleList(nn.Conv2d(a, b, 3, padding=1) for a, b in zip(CH, CH[1:]))
-        self.bns = nn.ModuleList(nn.BatchNorm2d(b) for b in CH[1:])
-        self.fc1, self.bn_fc = nn.Linear(128 * (IMG // 32) ** 2, 256), nn.BatchNorm1d(256)
-        self.fc2 = nn.Linear(256, (5 + NC) * S * S)
+        self.shapes = hw.shapes(SPEC)
+        convs = [s for s in self.shapes if s['k'] == 3]
+        self.convs = nn.ModuleList(nn.Conv2d(s['cin'], s['cout'], 3, padding=1) for s in convs)
+        self.bns = nn.ModuleList(nn.BatchNorm2d(s['cout']) for s in convs)
+        f1, f2 = self.shapes[-2:]
+        self.fc1, self.bn_fc = nn.Linear(f1['cin'], f1['cout']), nn.BatchNorm1d(f1['cout'])
+        self.fc2 = nn.Linear(f2['cin'], f2['cout'])
         self.folded = False
         self.q = None            # quantization settings once calibrated: dict of lists
 
@@ -251,26 +265,30 @@ class Net(nn.Module):
     def act(self, x, k):
         """Truncate and saturate to the layer's 8-bit output; the last layer is signed."""
         if self.q is None:
-            return x if k == 6 else F.relu(x)
+            return x if k == self.last else F.relu(x)
         f = self.q['fa'][k + 1]
-        lo, hi = (-128, 127) if k == 6 else (0, 255)
+        lo, hi = (-128, 127) if k == self.last else (0, 255)
         q = torch.clamp(torch.floor(x * 2.0 ** f), lo, hi) * 2.0 ** -f
-        soft = x if k == 6 else F.relu(x)
+        soft = x if k == self.last else F.relu(x)
         return soft + (q - soft).detach()
 
+    @property
+    def last(self):
+        return len(self.shapes) - 1
+
     def forward(self, x, collect=None):
-        for k in range(7):
-            layer = self.layers()[k]
-            if k == 5:
+        nconv = len(self.convs)
+        for k, layer in enumerate(self.layers()):
+            if k == nconv:
                 x = x.flatten(1)       # [c][y][x] order, as the hardware's feature-map RAM
             w, b = (layer.weight, layer.bias) if self.q is None else self.wq(k)
-            x = F.conv2d(x, w, b, padding=1) if k < 5 else F.linear(x, w, b)
-            if not self.folded and k < 6:
+            x = F.conv2d(x, w, b, padding=1) if k < nconv else F.linear(x, w, b)
+            if not self.folded and k < self.last:
                 x = (list(self.bns) + [self.bn_fc])[k](x)
             if collect is not None:
                 collect.append(x.detach())
             x = self.act(x, k)
-            if k < 5:
+            if self.shapes[k]['pool']:
                 x = F.max_pool2d(x, 2)
         return x
 
@@ -283,7 +301,7 @@ class Net(nn.Module):
             self.forward(x, collect=pre)
         for k, layer in enumerate(self.layers()):
             fw.append(int(math.floor(math.log2(127 / float(layer.weight.abs().max())))))
-            if k == 6:
+            if k == self.last:
                 fa.append(OUT_FRAC)
             else:
                 peak = float(torch.quantile(pre[k].flatten()[:2_000_000].clamp(min=0), 0.9999))
@@ -330,7 +348,7 @@ def run(a, phase):
     print(f'{len(va_img)} validation images held out, {len(tr_img)} left for training', flush=True)
     if phase == 'qat':
         c = torch.load(RUNS / 'float.pt')
-        set_img(c.get('img', 88))
+        set_net(ckpt_net(c))
         set_head(c.get('head', 'linear'))
         net = Net()
         net.load_state_dict(c['model'])
@@ -341,11 +359,11 @@ def run(a, phase):
         params = [p for l in net.layers() for p in l.parameters()]
         opt = torch.optim.Adam(params, lr=a.lr or 2e-4)
     else:
-        set_img(a.img)
+        set_net(a.net or {88: 'tinyissimo', 112: 'tinyissimo112'}[a.img])
         set_head(a.head)
         net = Net()
         opt = torch.optim.AdamW(net.parameters(), lr=a.lr or 2e-3, weight_decay=5e-4)
-    print('head', HEAD, 'input', IMG, flush=True)
+    print('network', NET, 'head', HEAD, 'input', IMG, flush=True)
     if phase == 'float' and a.init:
         net.load_state_dict(torch.load(a.init)['model'])
         print(f'starting from {a.init}', flush=True)
@@ -386,7 +404,7 @@ def run(a, phase):
             if v > best:                    # chosen on validation; 'map' is the test score of that checkpoint
                 best = v
                 torch.save({'model': net.state_dict(), 'q': net.q, 'map': m, 'val_map': v, 'epoch': epoch + 1,
-                            'train': a.train, 'train_images': len(tr_img), 'head': HEAD, 'img': IMG}, RUNS / f'{phase}.pt')
+                            'train': a.train, 'train_images': len(tr_img), 'head': HEAD, 'img': IMG, 'net': NET}, RUNS / f'{phase}.pt')
         log.append(entry)
         print(json.dumps(entry), flush=True)
         torch.save({'model': net.state_dict(), 'opt': opt.state_dict(), 'sched': sched.state_dict(), 'gen': gen.get_state(),
@@ -400,7 +418,7 @@ def export(a):
     """Write the trained network in the hardware's format and score the integer golden model."""
     c = torch.load(RUNS / 'qat.pt')
     set_head(c.get('head', 'linear'))
-    set_img(c.get('img', 88))
+    set_net(ckpt_net(c))
     net = Net(); net.folded = True; net.q = c['q']
     net.load_state_dict(c['model']); net.eval()
     params = net.integer_params()
@@ -449,6 +467,8 @@ if __name__ == '__main__':
                     help='float phase: linear = YOLOv1 loss; sigmoid = logit outputs, CIoU box loss, cross-entropy')
     ap.add_argument('--img', type=int, default=88, choices=[88, 112],
                     help='float phase: input side; 112 is the tinyissimo112 study network (later phases read it from the checkpoint)')
+    ap.add_argument('--net', default=None, choices=[k for k in hw.NETS if k.startswith('tinyissimo')],
+                    help='float phase: network from model.py (overrides --img)')
     ap.add_argument('--runs', default=None, help='directory for checkpoints and logs (default train/runs)')
     ap.add_argument('--val', type=int, default=600, help='VOC training images held out to choose the checkpoint (0: choose on test)')
     ap.add_argument('--restart', action='store_true')

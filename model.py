@@ -32,6 +32,11 @@ NETS = {
     'tinyissimo': dict(inp=(3, 88, 88), layers=[conv(16), conv(32), conv(64), conv(128), conv(128), fc(256), fc(128)]),
     # The same layers on a 112x112 image: 3x3 final map, fc1 has 1,152 inputs. A sizing study.
     'tinyissimo112': dict(inp=(3, 112, 112), layers=[conv(16), conv(32), conv(64), conv(128), conv(128), fc(256), fc(128)]),
+    # Capacity study (run R7): a second 3x3 convolution, without pooling, before the pools of
+    # stages 3, 4 and 5. Same input, widths, head and output format as 'tinyissimo'.
+    'tinyissimo_deep': dict(inp=(3, 88, 88), layers=[conv(16), conv(32), conv(64, pool=False), conv(64),
+                                                     conv(128, pool=False), conv(128), conv(128, pool=False), conv(128),
+                                                     fc(256), fc(128)]),
     # Small networks for fast simulation.
     'tiny': dict(inp=(3, 8, 8), layers=[conv(16), conv(32), fc(32), fc(16)]),
     'odd': dict(inp=(3, 11, 9), layers=[conv(16), conv(16, pool=False), conv(32), fc(16)]),
