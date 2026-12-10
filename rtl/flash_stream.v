@@ -4,7 +4,9 @@
 //         the four standard SPI pins.
 // MODE 2: Quad Output Fast Read (0x6B), 4 bits per clock on IO0-IO3; needs WP#/IO2 and HOLD#/IO3
 //         wired and the flash's quad-enable bit set (factory-set on W25Q...JV-IQ parts).
-// Bytes come out on data/valid and are held until ready; SCK pauses while waiting.
+// Bytes come out on data/valid and are held until ready. The next byte is shifted in meanwhile;
+// SCK pauses only when that one is complete and the previous byte has still not been taken.
+// Streaming into a consumer that is always ready: 16, 8 or 4 clocks per byte for MODE 0, 1, 2.
 module flash_stream #(parameter MODE = 1, parameter INIT_CLOCKS = 32) (
     input  wire        clk,
     input  wire        rst,
@@ -27,7 +29,7 @@ module flash_stream #(parameter MODE = 1, parameter INIT_CLOCKS = 32) (
     input  wire        io2_i,
     input  wire        io3_i
 );
-    localparam S_INIT = 0, S_IDLE = 1, S_OUT = 2, S_DUMMY = 3, S_IN = 4, S_HOLD = 5, S_END = 6;
+    localparam S_INIT = 0, S_IDLE = 1, S_OUT = 2, S_DUMMY = 3, S_IN = 4, S_END = 5;
     reg [2:0]  st;
     reg [39:0] sh;
     reg [6:0]  n;
@@ -42,6 +44,7 @@ module flash_stream #(parameter MODE = 1, parameter INIT_CLOCKS = 32) (
 
     always @(posedge clk) begin
         id_valid <= 0;
+        if (valid && ready) valid <= 0;          // taken; a new byte below overrides this
         if (rst) begin
             st <= S_INIT; n <= INIT_CLOCKS; cs_n <= 1; sck <= 0; io0_oe <= 0; io0_o <= 0;
             valid <= 0; busy <= 1; bitc <= 0;
@@ -72,23 +75,20 @@ module flash_stream #(parameter MODE = 1, parameter INIT_CLOCKS = 32) (
             sck <= 0; n <= n - 1;
             if (n == 1) st <= S_IN;
         end
-        S_IN: if (!sck) begin
+        // A complete byte (bitc == 8) waits with SCK low until the output register is free.
+        S_IN: if (!sck && bitc != 8) begin
             sck <= 1; inb <= inb_next; bitc <= bitc + (mode == 2 ? 4 : mode == 1 ? 2 : 1);
         end else begin
             sck <= 0;
             if (bitc == 8) begin
-                bitc <= 0; rem <= rem - 1;
                 if (op_id) begin
-                    id <= {id[15:0], inb};
+                    bitc <= 0; rem <= rem - 1; id <= {id[15:0], inb};
                     if (rem == 1) begin id_valid <= 1; st <= S_END; end
-                end else begin
-                    data <= inb; valid <= 1; st <= S_HOLD;
+                end else if (!valid || ready) begin
+                    bitc <= 0; rem <= rem - 1; data <= inb; valid <= 1;
+                    if (rem == 1) st <= S_END;
                 end
             end
-        end
-        S_HOLD: if (ready) begin
-            valid <= 0;
-            st <= (rem == 0) ? S_END : S_IN;
         end
         S_END: begin cs_n <= 1; busy <= 0; st <= S_IDLE; end
         default: st <= S_IDLE;

@@ -1,16 +1,30 @@
 // Time-multiplexed CNN engine. Arithmetic, memory layout and flash format are defined by
 // model.py; the layer table comes from the generated layers.vh on the include path.
 //
-// Per layer, per group of P output channels: load the group's weights and biases from the flash
-// stream into the filter RAM, then for every output pixel walk the taps (one feature-map byte
-// per cycle against P weights), shift, clamp, 2x2 max-pool if the layer pools, and write P bytes.
-// Feature maps ping-pong between two byte RAMs: A holds the input image, layer 0 writes B.
+// Per layer, per group of P output channels: for every output pixel walk the taps (one
+// feature-map byte per cycle against P weights), shift, clamp, 2x2 max-pool if the layer pools,
+// and write P bytes. Feature maps ping-pong between two byte RAMs: A holds the input image,
+// layer 0 writes B.
+// Weights and biases: a loader reads the flash stream into one of two filter banks while the
+// compute side works from the other, so loading group g+1 overlaps computing group g (also
+// across layer boundaries). Each bank holds one group's weights, biases and the layer's shift.
 module ram_sp #(parameter AW = 15, parameter DW = 8, parameter DEPTH = 1 << AW) (
     input wire clk, input wire we, input wire [AW-1:0] addr, input wire [DW-1:0] din, output reg [DW-1:0] dout);
     reg [DW-1:0] mem [0:DEPTH-1];
     always @(posedge clk) begin
         if (we) mem[addr] <= din;
         dout <= mem[addr];
+    end
+endmodule
+
+// Simple dual-port RAM: one write port, one read port, same clock.
+module ram_sdp #(parameter AW = 12, parameter DW = 8, parameter DEPTH = 1 << AW) (
+    input wire clk, input wire we, input wire [AW-1:0] waddr, input wire [DW-1:0] din,
+    input wire [AW-1:0] raddr, output reg [DW-1:0] dout);
+    reg [DW-1:0] mem [0:DEPTH-1];
+    always @(posedge clk) begin
+        if (we) mem[waddr] <= din;
+        dout <= mem[raddr];
     end
 endmodule
 
@@ -36,8 +50,9 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
     output wire [7:0]    res_data
 );
     `include "layers.vh"
-    localparam S_IDLE = 0, S_CFG = 1, S_SHIFT = 2, S_LOADW = 3, S_LOADB = 4, S_PIX = 5, S_MAC = 6,
+    localparam S_IDLE = 0, S_CFG = 1, S_WAITW = 2, S_PIX = 5, S_MAC = 6,
                S_DRAIN = 7, S_POST = 8, S_WRITE = 9, S_GROUP = 10;
+    localparam LD_IDLE = 0, LD_CFG = 1, LD_SHIFT = 2, LD_WAIT = 3, LD_W = 4, LD_B = 5;
     reg [3:0]  st;
     reg [3:0]  l;
     reg        src_b;                        // 1: read B, write A
@@ -47,13 +62,24 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
     reg [15:0] g_end;                        // output channels finished after this group
     reg [AW-1:0] ocg_base;                   // output address of this group's first channel
     reg [15:0] t, ic, py, px, y, x;
-    reg [1:0]  ky, kx, sub, bcnt;
+    reg [1:0]  ky, kx, sub;
+    reg        cb;                           // filter bank the compute side reads
     reg [2:0]  drain;
     reg [7:0]  j;
     reg [AW-1:0] ic_base, waddr;
+    // loader
+    reg [2:0]  lst;
+    reg [3:0]  ll;
+    reg [15:0] lnt, lcout, lg_end, lt;
+    reg [7:0]  lj;
+    reg [1:0]  lbc;
+    reg        lbank;                        // filter bank the loader fills
+    reg [1:0]  full;                         // bank holds a complete group not yet computed
+    reg [4:0]  lshift;
+    reg [4:0]  shiftb [0:1];
     reg [P*8-1:0] wword;
     reg [31:0] bword;
-    reg signed [31:0] bias [0:P-1];
+    reg signed [31:0] biasb [0:2*P-1];       // bank b, channel i at b*P + i
     reg signed [31:0] acc  [0:P-1];
     reg signed [16:0] prod [0:P-1];
     reg [7:0]  pmax [0:P-1];
@@ -66,7 +92,7 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
     assign busy    = st != S_IDLE;
     assign f_addr  = FLASH_ADDR;
     assign f_len   = TOTAL_LEN;
-    assign f_ready = st == S_SHIFT || st == S_LOADW || st == S_LOADB;
+    assign f_ready = lst == LD_SHIFT || lst == LD_W || lst == LD_B;
 
     // Tap position in the input map; out-of-range taps are zero padding.
     wire signed [16:0] yy = $signed({1'b0, y}) + $signed({15'b0, ky}) - (k3 ? 17'sd1 : 17'sd0);
@@ -75,9 +101,10 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
     wire [AW-1:0] src_addr = ic_base + yy[7:0] * w[7:0] + xx[AW-1:0];
 
     wire [P*8-1:0] wword_next = {f_data, wword[P*8-1:8]};
-    wire           filt_we    = st == S_LOADW && f_valid && j == P - 1;
+    wire           filt_we    = lst == LD_W && f_valid && lj == P - 1;
     wire [P*8-1:0] filt_dout;
-    ram_sp #(.AW(FAW), .DW(P*8)) filt (.clk(clk), .we(filt_we), .addr(t[FAW-1:0]), .din(wword_next), .dout(filt_dout));
+    ram_sdp #(.AW(FAW + 1), .DW(P*8)) filt (.clk(clk), .we(filt_we), .waddr({lbank, lt[FAW-1:0]}), .din(wword_next),
+                                           .raddr({cb, t[FAW-1:0]}), .dout(filt_dout));
 
     wire          dst_we = st == S_WRITE;
     wire [7:0]    a_dout, b_dout;
@@ -114,38 +141,56 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
         xd <= src_dout; wd <= filt_dout; wd2 <= wd;
         for (i = 0; i < P; i = i + 1) begin
             prod[i] <= inb2 ? $signed({1'b0, xd}) * $signed(wd2[8*i +: 8]) : 17'sd0;
-            if (st == S_PIX) acc[i] <= bias[i];
+            if (st == S_PIX) acc[i] <= biasb[cb * P + i];
             else if (v4) acc[i] <= acc[i] + prod[i];
         end
+    end
+
+    // Loader: walks the flash stream (per layer: shift byte; per group: nt words of P weights,
+    // then P 32-bit biases) and fills the free bank. The compute side frees a bank in S_GROUP.
+    always @(posedge clk) begin
+        if (st == S_GROUP) full[cb] <= 0;
+        if (rst) begin lst <= LD_IDLE; full <= 0; end
+        else case (lst)
+        LD_IDLE: if (st == S_IDLE && start) begin ll <= 0; lbank <= 0; full <= 0; lst <= LD_CFG; end
+        LD_CFG: begin lnt <= L_NT(ll); lcout <= L_COUT(ll); lg_end <= P; lst <= LD_SHIFT; end
+        LD_SHIFT: if (f_valid) begin lshift <= f_data[4:0]; lst <= LD_WAIT; end
+        LD_WAIT: if (!full[lbank]) begin lt <= 0; lj <= 0; lst <= LD_W; end
+        LD_W: if (f_valid) begin
+            wword <= wword_next;
+            if (lj == P - 1) begin
+                lj <= 0; lt <= lt + 1;
+                if (lt == lnt - 1) begin lbc <= 0; lst <= LD_B; end
+            end else lj <= lj + 1;
+        end
+        LD_B: if (f_valid) begin
+            bword <= {f_data, bword[31:8]}; lbc <= lbc + 1;
+            if (lbc == 3) begin
+                biasb[lbank * P + lj] <= {f_data, bword[31:8]};
+                if (lj == P - 1) begin
+                    full[lbank] <= 1; shiftb[lbank] <= lshift; lbank <= ~lbank;
+                    if (lg_end != lcout) begin lg_end <= lg_end + P; lst <= LD_WAIT; end
+                    else if (ll == NL - 1) lst <= LD_IDLE;
+                    else begin ll <= ll + 1; lst <= LD_CFG; end
+                end else lj <= lj + 1;
+            end
+        end
+        default: lst <= LD_IDLE;
+        endcase
     end
 
     always @(posedge clk) begin
         f_start <= 0;
         if (rst) begin st <= S_IDLE; done <= 0; end
         else case (st)
-        S_IDLE: if (start) begin l <= 0; src_b <= 0; f_start <= 1; done <= 0; st <= S_CFG; end
+        S_IDLE: if (start) begin l <= 0; src_b <= 0; cb <= 0; f_start <= 1; done <= 0; st <= S_CFG; end
         S_CFG: begin
             cin <= L_CIN(l); cout <= L_COUT(l); h <= L_H(l); w <= L_W(l); k3 <= L_K(l) == 3;
             pool <= L_POOL(l) != 0; last <= L_LAST(l) != 0; hw <= L_HW(l); nt <= L_NT(l);
             ho <= L_HO(l); wo <= L_WO(l); howo <= L_HOWO(l);
-            g_end <= P; ocg_base <= 0; st <= S_SHIFT;
+            g_end <= P; ocg_base <= 0; st <= S_WAITW;
         end
-        S_SHIFT: if (f_valid) begin shift <= f_data[4:0]; t <= 0; j <= 0; st <= S_LOADW; end
-        S_LOADW: if (f_valid) begin
-            wword <= wword_next;
-            if (j == P - 1) begin
-                j <= 0; t <= t + 1;
-                if (t == nt - 1) begin bcnt <= 0; st <= S_LOADB; end
-            end else j <= j + 1;
-        end
-        S_LOADB: if (f_valid) begin
-            bword <= {f_data, bword[31:8]}; bcnt <= bcnt + 1;
-            if (bcnt == 3) begin
-                bias[j[3:0]] <= {f_data, bword[31:8]};
-                if (j == P - 1) begin py <= 0; px <= 0; sub <= 0; st <= S_PIX; end
-                else j <= j + 1;
-            end
-        end
+        S_WAITW: if (full[cb]) begin shift <= shiftb[cb]; py <= 0; px <= 0; sub <= 0; st <= S_PIX; end
         S_PIX: begin
             y <= pool ? {py[14:0], sub[1]} : py;
             x <= pool ? {px[14:0], sub[0]} : px;
@@ -178,13 +223,14 @@ module yolo_core #(parameter P = 16, parameter AW = 15, parameter FAW = 11, para
                 end else px <= px + 1;
             end
         end
-        S_GROUP: begin
+        S_GROUP: begin                       // frees bank cb (loader block)
+            cb <= ~cb;
             if (g_end == cout) begin
                 if (l == NL - 1) begin done <= 1; st <= S_IDLE; end
                 else begin l <= l + 1; src_b <= ~src_b; st <= S_CFG; end
             end else begin
                 g_end <= g_end + P; ocg_base <= ocg_base + P * howo[AW-1:0];
-                t <= 0; j <= 0; st <= S_LOADW;
+                st <= S_WAITW;
             end
         end
         default: st <= S_IDLE;

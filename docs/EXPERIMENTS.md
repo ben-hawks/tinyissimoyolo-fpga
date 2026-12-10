@@ -40,6 +40,7 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R5 | as R4, continued from R4 | CIoU + cross-entropy | 60 + 90 | 37.8 / 53.4, 7.2, 52.8 (final epoch 37.7) | not run |
 | R6 | as R4, 112x112 input (`tinyissimo112`) | CIoU + cross-entropy | 60 | 38.0 / 54.4, 7.3, 52.2 (chosen on validation) | not run |
 | R7 | as R4, deeper network (`tinyissimo_deep`) | CIoU + cross-entropy | 60 | 44.3 / 58.4, 14.1, 60.5 (chosen on validation) | 44.3 / 58.6, 13.5, 60.9 (10 epochs) |
+| R8 | as R4, 11 convolutions (`tinyissimo_deep3`) | CIoU + cross-entropy | 60 | in progress | |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -275,4 +276,21 @@ python train/train.py export --runs train/runs_R7
   default.
 - Logs: `train/logs/R7_deep/` (`float_log.json`, `qat_log.json`, `export.json`,
   `error_analysis.txt`).
+
+## R8: 11 convolutions, 88x88 (2026-12-10, in progress)
+
+```bash
+python train/train.py float --epochs 60 --net tinyissimo_deep3 --train voc,coco --balance 0.5 \
+    --head sigmoid --runs train/runs_R8 --restart
+```
+
+- Why: R7 showed depth was the limit (+7 points). Ben asked for a deeper network that spends the
+  engine speed-up from quad flash and overlapped weight loading (branch `quad-overlap`).
+- Network `tinyissimo_deep3`: conv 16 p, conv 32 p, then three 3x3 convolutions in each of the
+  22x22, 11x11 and 5x5 stages (64, 128, 128 channels, the last of each pooling), fc 256, fc 128.
+  1,073,440 parameters, 112.7 M MACs, 11 convolutions. Same input, head and output format.
+- Cost, estimated from the cycle model (not yet simulated): about 182 ms per frame at 50 MHz on
+  the new engine (R7's network about 124 ms there, 224 ms on the old engine). Largest filter
+  1,152 taps; feature-map buffer A grows from 23,232 to 30,976 bytes (about 4 block RAMs).
+- Same recipe as R7 (validation hold-out of 600 chooses the checkpoint).
 
