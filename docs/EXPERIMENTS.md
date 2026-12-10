@@ -262,7 +262,7 @@ python train/train.py export --runs train/runs_R7
   quantized network differ on 0 of 274,688 output values.
 - Exported to `weights/tinyissimo_deep_voc3.{bin,json}` and `_vectors.npz` (744,570 bytes).
   Engine simulation with these weights: `python sim/run_core.py trained@tinyissimo_deep:N`,
-  bit-exact (128/128 bytes) on test image 0, 11,220,999 cycles. Simulated,
+  bit-exact (128/128 bytes) on test images 0, 1 and 2, 11,220,999 cycles each. Simulated,
   not placed and routed, not run on a board.
 - Error analysis (`train/logs/R7_deep/error_analysis.txt`), float checkpoint: perfect boxes would
   give 56.4 (R4 51.6), perfect confidence 51.9 (R4 44.1), perfect classes 48.1 (R4 42.3). Small
