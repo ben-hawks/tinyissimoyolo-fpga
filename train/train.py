@@ -33,6 +33,17 @@ HEAD = 'linear'         # 'linear': YOLOv1 outputs and squared-error loss. 'sigm
 OUT_FRAC = 6            # last layer: signed 8-bit with 6 fractional bits, range -2..2 (4 bits, -8..8, for logits)
 
 
+def set_img(size):
+    """Input side in pixels. 88 is the accelerator's network; 112 is the `tinyissimo112` study."""
+    global IMG
+    IMG = size
+    assert f'tinyissimo{"" if size == 88 else size}' in hw.NETS, f'no network for a {size}x{size} input in model.py'
+
+
+def net_name():
+    return f'tinyissimo{"" if IMG == 88 else IMG}'
+
+
 def set_head(head):
     global HEAD, OUT_FRAC
     HEAD, OUT_FRAC = head, {'linear': 6, 'sigmoid': 4}[head]
@@ -214,7 +225,7 @@ class Net(nn.Module):
         super().__init__()
         self.convs = nn.ModuleList(nn.Conv2d(a, b, 3, padding=1) for a, b in zip(CH, CH[1:]))
         self.bns = nn.ModuleList(nn.BatchNorm2d(b) for b in CH[1:])
-        self.fc1, self.bn_fc = nn.Linear(512, 256), nn.BatchNorm1d(256)
+        self.fc1, self.bn_fc = nn.Linear(128 * (IMG // 32) ** 2, 256), nn.BatchNorm1d(256)
         self.fc2 = nn.Linear(256, (5 + NC) * S * S)
         self.folded = False
         self.q = None            # quantization settings once calibrated: dict of lists
@@ -317,10 +328,11 @@ def run(a, phase):
     keep = torch.ones(len(tr_img), dtype=torch.bool); keep[held] = False
     va_img, va_box, tr_img, tr_box = tr_img[held], tr_box[held], tr_img[keep], tr_box[keep]
     print(f'{len(va_img)} validation images held out, {len(tr_img)} left for training', flush=True)
-    net = Net()
     if phase == 'qat':
         c = torch.load(RUNS / 'float.pt')
+        set_img(c.get('img', 88))
         set_head(c.get('head', 'linear'))
+        net = Net()
         net.load_state_dict(c['model'])
         net.eval()
         net.fold()
@@ -329,9 +341,11 @@ def run(a, phase):
         params = [p for l in net.layers() for p in l.parameters()]
         opt = torch.optim.Adam(params, lr=a.lr or 2e-4)
     else:
-        opt = torch.optim.AdamW(net.parameters(), lr=a.lr or 2e-3, weight_decay=5e-4)
+        set_img(a.img)
         set_head(a.head)
-    print('head', HEAD, flush=True)
+        net = Net()
+        opt = torch.optim.AdamW(net.parameters(), lr=a.lr or 2e-3, weight_decay=5e-4)
+    print('head', HEAD, 'input', IMG, flush=True)
     if phase == 'float' and a.init:
         net.load_state_dict(torch.load(a.init)['model'])
         print(f'starting from {a.init}', flush=True)
@@ -372,7 +386,7 @@ def run(a, phase):
             if v > best:                    # chosen on validation; 'map' is the test score of that checkpoint
                 best = v
                 torch.save({'model': net.state_dict(), 'q': net.q, 'map': m, 'val_map': v, 'epoch': epoch + 1,
-                            'train': a.train, 'train_images': len(tr_img), 'head': HEAD}, RUNS / f'{phase}.pt')
+                            'train': a.train, 'train_images': len(tr_img), 'head': HEAD, 'img': IMG}, RUNS / f'{phase}.pt')
         log.append(entry)
         print(json.dumps(entry), flush=True)
         torch.save({'model': net.state_dict(), 'opt': opt.state_dict(), 'sched': sched.state_dict(), 'gen': gen.get_state(),
@@ -386,6 +400,7 @@ def export(a):
     """Write the trained network in the hardware's format and score the integer golden model."""
     c = torch.load(RUNS / 'qat.pt')
     set_head(c.get('head', 'linear'))
+    set_img(c.get('img', 88))
     net = Net(); net.folded = True; net.q = c['q']
     net.load_state_dict(c['model']); net.eval()
     params = net.integer_params()
@@ -395,7 +410,7 @@ def export(a):
     with torch.no_grad():
         net.double()
         ref = torch.cat([net(x[i:i + 200].double()) for i in range(0, len(x), 200)])
-    spec = hw.NETS['tinyissimo']
+    spec = hw.NETS[net_name()]
     gold = np.stack([hw.forward(spec, params, pix[i]).ravel() for i in range(len(pix))])
     gold_t = torch.from_numpy(gold).double() * 2.0 ** -OUT_FRAC
     differing = int((torch.round(ref * 2 ** OUT_FRAC).long().numpy() != gold).sum())
@@ -404,8 +419,8 @@ def export(a):
     out = ROOT / 'weights'
     out.mkdir(exist_ok=True)
     flash = hw.flash_image(spec, params)
-    (out / 'tinyissimo_voc3.bin').write_bytes(flash)
-    np.savez_compressed(out / 'tinyissimo_voc3_vectors.npz', image=pix[:8].astype(np.uint8), expect=gold[:8].astype(np.int8))
+    (out / f'{net_name()}_voc3.bin').write_bytes(flash)
+    np.savez_compressed(out / f'{net_name()}_voc3_vectors.npz', image=pix[:8].astype(np.uint8), expect=gold[:8].astype(np.int8))
     fl = torch.load(RUNS / 'float.pt')
     report = {'classes_and_filter': 'person, chair, car; 1-3 objects per image',
               'train_sets': c.get('train', 'voc'), 'train_images': c.get('train_images'),
@@ -413,9 +428,9 @@ def export(a):
               'float_map': round(fl['map'], 4), 'qat_map': round(m_q, 4), 'qat_ap': [round(v, 4) for v in aps_q],
               'golden_map': round(m_g, 4), 'golden_ap': [round(v, 4) for v in aps_g],
               'output_values_differing': differing, 'output_values_total': int(gold.size),
-              'head': HEAD, 'output_fraction_bits': OUT_FRAC, 'scales': net.q, 'shifts': [p[2] for p in params], 'flash_bytes': len(flash),
+              'network': net_name(), 'input': IMG, 'head': HEAD, 'output_fraction_bits': OUT_FRAC, 'scales': net.q, 'shifts': [p[2] for p in params], 'flash_bytes': len(flash),
               'classes': ['person', 'chair', 'car'], 'paper_map': 0.585}
-    (out / 'tinyissimo_voc3.json').write_text(json.dumps(report, indent=1))
+    (out / f'{net_name()}_voc3.json').write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1))
 
 
@@ -432,6 +447,8 @@ if __name__ == '__main__':
                     help='oversample images of rare classes: weight = (largest class count / class count) ** BALANCE')
     ap.add_argument('--head', default='linear', choices=['linear', 'sigmoid'],
                     help='float phase: linear = YOLOv1 loss; sigmoid = logit outputs, CIoU box loss, cross-entropy')
+    ap.add_argument('--img', type=int, default=88, choices=[88, 112],
+                    help='float phase: input side; 112 is the tinyissimo112 study network (later phases read it from the checkpoint)')
     ap.add_argument('--runs', default=None, help='directory for checkpoints and logs (default train/runs)')
     ap.add_argument('--val', type=int, default=600, help='VOC training images held out to choose the checkpoint (0: choose on test)')
     ap.add_argument('--restart', action='store_true')

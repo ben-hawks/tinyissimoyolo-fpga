@@ -37,7 +37,8 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R2 | VOC + COCO | YOLOv1 | 60 | 34.4 / 53.8, 4.4, 45.0 | not run |
 | R3 | VOC + COCO, balanced | YOLOv1 | stopped at 6 of 72 | 32.8 at epoch 5 | not run |
 | R4 | VOC + COCO, balanced | CIoU + cross-entropy | 60 | 37.8 / 52.5, 6.5, 54.4 | 37.0 / 52.6, 6.3, 52.2 (10 epochs) |
-| R5 | as R4, continued from R4 | CIoU + cross-entropy | 60 + 90 | in progress | |
+| R5 | as R4, continued from R4 | CIoU + cross-entropy | 60 + 90 | 37.8 / 53.4, 7.2, 52.8 (final epoch 37.7) | not run |
+| R6 | as R4, 112x112 input (`tinyissimo112`) | CIoU + cross-entropy | 60 | in progress | |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -122,7 +123,7 @@ python sim/run_core.py trained:0
 - Logs: `train/logs/R4_voccoco_sigmoid_balanced/` (`float_log.json`, `qat_log.json`,
   `export.json`).
 
-## R5: R4 continued for 90 more epochs (2026-12-09, in progress)
+## R5: R4 continued for 90 more epochs (2026-12-09 to 12-10)
 
 ```bash
 python train/train.py float --epochs 90 --lr 1e-3 --train voc,coco --balance 0.5 --head sigmoid \
@@ -138,3 +139,36 @@ python train/train.py float --epochs 90 --lr 1e-3 --train voc,coco --balance 0.5
 - `--val 0`: R4 trained on all VOC training images, so a hold-out taken now would not be clean.
   The checkpoint is again chosen on test; the final-epoch score, which involves no selection,
   is reported beside it.
+- Result: best 37.79% at epoch 75 (53.4, 7.2, 52.8); final epoch 90, with no selection, 37.66%
+  (54.0, 7.3, 51.7). R4 was 37.80%. Test mAP stayed between 34.7% and 37.8% throughout and
+  between 37.0% and 37.8% from epoch 25 on, while the training loss fell from 5.03 to 4.70.
+- What it shows: 90 more epochs do not help. With this data, loss and 88x88 input the network
+  sits at about 37.5 to 38%; the limit is not training length. Chair stays near 7%.
+- Stopped once at epoch 71 by the 2-hour limit on background jobs and resumed from
+  `float_last.pt` with the same command.
+- Not quantized or exported; `weights/` still holds R4.
+- Log: `train/logs/R5_r4_continued/float_log.json`.
+
+## R6: 112x112 input (2026-12-10, in progress)
+
+```bash
+python train/train.py float --epochs 60 --img 112 --train voc,coco --balance 0.5 --head sigmoid \
+    --runs train/runs_R6 --restart
+```
+
+- Why: R4's diagnosis shows loose boxes and underfitting, and R5 shows longer training does not
+  help, so the next lever is what the network can see. The `tinyissimo112` engine configuration
+  fits the 45F and meets 50 MHz (see `DESIGN.md`, input size study).
+- Network: the same seven layers on a 112x112 image. The last feature map is 3x3x128, so fc1 has
+  1,152 inputs (295,168 parameters in fc1; flash image 575,351 bytes). Still a 4x4 output grid.
+  **A study: the accelerator remains the 88x88 network unless Ben decides otherwise.**
+- Same recipe as R4 otherwise (data, sampling, loss, schedule, 60 epochs from random weights).
+- Data: the caches store 112x112 images, so evaluation uses them unscaled, and the crop
+  augmentation (70 to 100% of the image) now upsamples slightly where at 88x88 it downsampled.
+- First run with the validation hold-out: 600 VOC training images are not trained on and choose
+  the checkpoint (`--val 600`, the default). R4 trained on those images and chose on test, so R6
+  is at a small disadvantage in the comparison.
+- About 155 s per epoch expected (21.8 s on VOC alone), so about 2.6 hours.
+- Path check before the run (one epoch each of float and quantization-aware training on VOC,
+  then export): the golden model for `tinyissimo112` matched the quantized network on 0 of
+  274,688 differing outputs.

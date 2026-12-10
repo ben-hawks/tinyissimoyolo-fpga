@@ -9,6 +9,9 @@ python train/train.py qat
 python train/train.py export   # -> weights/tinyissimo_voc3.{bin,json}, checked against model.py
 ```
 
+`--img 112` trains the `tinyissimo112` study network (112x112 input); `qat` and `export` read the
+size from the checkpoint and write `weights/tinyissimo112_voc3.*`.
+
 Runs are resumable (rerun the same command) and checkpoint to `train/runs/` each epoch; `--runs`
 picks another directory. About 14 s per epoch on VOC alone and 95 s on VOC + COCO with 4 CPU cores.
 
