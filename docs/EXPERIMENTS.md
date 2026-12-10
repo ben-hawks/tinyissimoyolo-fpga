@@ -42,8 +42,8 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R7 | as R4, deeper network (`tinyissimo_deep`) | CIoU + cross-entropy | 60 | 44.3 / 58.4, 14.1, 60.5 (chosen on validation) | 44.3 / 58.6, 13.5, 60.9 (10 epochs) |
 | R8 | as R4, 11 convolutions (`tinyissimo_deep3`) | CIoU + cross-entropy | 60 | 48.4 / 61.7, 18.8, 64.8 (chosen on validation) | 49.1 / 63.2, 19.1, 65.2 (10 epochs) |
 | R9 | as R4, 14 convolutions (`tinyissimo_deep4`) | CIoU + cross-entropy | 60 | in progress (separate cloud session) | |
-| T1 | teacher for R10: ResNet-18, ImageNet-pretrained, same output (not for the FPGA) | CIoU + cross-entropy | 10 | in progress | not applicable |
-| R10 | R8 continued 20 epochs, distilled from T1 | CIoU + cross-entropy + distillation | 60 + 20 | planned | |
+| T1 | teacher for R10: ResNet-18, ImageNet-pretrained, same output (not for the FPGA) | CIoU + cross-entropy | 10 | 56.8 / 68.0, 30.4, 72.1 (epoch 9, chosen on validation: 52.1) | not applicable |
+| R10 | R8 continued 20 epochs, distilled from T1 | CIoU + cross-entropy + distillation | 60 + 20 | in progress | |
 | R10c | R8 continued 20 epochs without a teacher (control for R10) | CIoU + cross-entropy | 60 + 20 | planned | |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
@@ -343,7 +343,7 @@ as R8. Trained in a separate cloud session (its own machine) so it does not shar
 that session rebuilds the datasets and checks them against the hashes above, and reports on
 branch `r9-deep4`.
 
-## T1, R10, R10c: distillation (2026-12-10, in progress)
+## T1, R10, R10c: distillation (2026-12-10, T1 done, R10 in progress)
 
 Question: does a stronger teacher improve R8's network without changing the hardware?
 
@@ -355,6 +355,12 @@ Question: does a stronger teacher improve R8's network without changing the hard
   ```bash
   python train/teacher.py --runs train/runs_T1 --epochs 10 --restart
   ```
+  Result: best validation mAP 52.1% at epoch 9; that checkpoint scores 56.8% on the test set
+  (person 68.0, chair 30.4, car 72.1), against R8's 48.4% float. Still rising slowly at epoch 10
+  (52.1 validation); about 8.5 minutes per epoch on 4 CPUs. Logs in `train/logs/T1_teacher/`.
+  The ImageNet start is the likely reason for most of the gap: the teacher has far more capacity
+  and pretraining, so it is an upper reference for this data and protocol, not a candidate for the
+  FPGA.
   The ImageNet weights are pretraining on data outside VOC and COCO; the student never sees them
   directly, only the teacher's outputs on our training images.
 - Distillation loss (`distill_loss` in `train/train.py`, `--teacher`, `--kd`): on top of the
