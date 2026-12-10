@@ -39,7 +39,7 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R4 | VOC + COCO, balanced | CIoU + cross-entropy | 60 | 37.8 / 52.5, 6.5, 54.4 | 37.0 / 52.6, 6.3, 52.2 (10 epochs) |
 | R5 | as R4, continued from R4 | CIoU + cross-entropy | 60 + 90 | 37.8 / 53.4, 7.2, 52.8 (final epoch 37.7) | not run |
 | R6 | as R4, 112x112 input (`tinyissimo112`) | CIoU + cross-entropy | 60 | 38.0 / 54.4, 7.3, 52.2 (chosen on validation) | not run |
-| R7 | as R4, deeper network (`tinyissimo_deep`) | CIoU + cross-entropy | 60 | in progress | |
+| R7 | as R4, deeper network (`tinyissimo_deep`) | CIoU + cross-entropy | 60 | 44.3 / 58.4, 14.1, 60.5 (chosen on validation) | 44.3 / 58.6, 13.5, 60.9 (10 epochs) |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -217,7 +217,7 @@ Reading:
   suspects are the network's depth and width (five convolutions) and what it starts from
   (random weights, no pretraining or teacher).
 
-## R7: deeper network, 88x88 (2026-12-10, in progress)
+## R7: deeper network, 88x88 (2026-12-10)
 
 ```bash
 python train/train.py float --epochs 60 --net tinyissimo_deep --train voc,coco --balance 0.5 \
@@ -240,3 +240,39 @@ python train/train.py float --epochs 60 --net tinyissimo_deep --train voc,coco -
 - Code: `train/train.py` now builds its network from `model.py`'s layer list (`--net`), so
   training and hardware share one definition. Checked that R4's and R6's checkpoints load and
   score as before (37.80% and 37.99%).
+
+Result:
+
+| | mAP | person | chair | car |
+|---|---|---|---|---|
+| Float, epoch 55 (best validation 39.3%) | 44.3 | 58.4 | 14.1 | 60.5 |
+| Float, final epoch 60 | 44.4 | 58.3 | 14.4 | 60.5 |
+| Quantized, after 10 epochs of quantization-aware training | 44.3 | 58.6 | 13.5 | 60.9 |
+| Golden model (`model.py`) on the exported file | 44.3 | 58.6 | 13.5 | 60.9 |
+
+```bash
+python train/train.py qat --epochs 10 --eval-every 2 --train voc,coco --balance 0.5 \
+    --head sigmoid --val 0 --runs train/runs_R7 --restart
+python train/train.py export --runs train/runs_R7
+```
+
+- Gain over R4: +6.5 points float, +7.3 quantized (R4 quantized 37.0). Every class improved;
+  chair roughly doubled. Depth was the limit that R5 (length) and R6 (input size) did not reach.
+- Quantization costs nothing measurable here (44.3 float, 44.3 quantized). Golden model and
+  quantized network differ on 0 of 274,688 output values.
+- Exported to `weights/tinyissimo_deep_voc3.{bin,json}` and `_vectors.npz` (744,570 bytes).
+  Engine simulation with these weights: `python sim/run_core.py trained@tinyissimo_deep:N`,
+  bit-exact (128/128 bytes) on test image 0, 11,220,999 cycles. Simulated,
+  not placed and routed, not run on a board.
+- Error analysis (`train/logs/R7_deep/error_analysis.txt`), float checkpoint: perfect boxes would
+  give 56.4 (R4 51.6), perfect confidence 51.9 (R4 44.1), perfect classes 48.1 (R4 42.3). Small
+  objects (under 5% of the image) are still mostly missed: recall 11.2 person, 13.9 chair,
+  24.5 car. Chair recall on medium objects rose from 45 to 58.
+- Still not like for like with the paper's 58.5 (different data filter, head and loss; see
+  `PAPER_COMPARISON.md`).
+- Adopting this network as the accelerator's would double frame time (224 ms against 116 ms at
+  50 MHz) and flash size; that is Ben's decision. `weights/tinyissimo_voc3.*` (R4) stays the
+  default.
+- Logs: `train/logs/R7_deep/` (`float_log.json`, `qat_log.json`, `export.json`,
+  `error_analysis.txt`).
+
