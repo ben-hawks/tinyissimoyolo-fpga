@@ -6,3 +6,45 @@ class sampling weights [1.0, 2.42, 3.39]
 Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
   total += float(loss)
 {"epoch": 1, "loss": 8.5426, "seconds": 163.0}
+{"epoch": 2, "loss": 7.0082, "seconds": 169.9}
+{"epoch": 3, "loss": 6.6947, "seconds": 150.9}
+{"epoch": 4, "loss": 6.4291, "seconds": 150.9}
+{"epoch": 5, "loss": 6.256, "seconds": 153.6, "map": 0.1984, "ap": [0.3017, 0.0191, 0.2745], "val_map": 0.1625, "val_ap": [0.2937, 0.0283, 0.1656]}
+{"epoch": 6, "loss": 6.1047, "seconds": 156.6}
+{"epoch": 7, "loss": 5.9854, "seconds": 172.0}
+{"epoch": 8, "loss": 5.8861, "seconds": 156.5}
+{"epoch": 9, "loss": 5.8192, "seconds": 151.2}
+{"epoch": 10, "loss": 5.7454, "seconds": 161.5, "map": 0.3187, "ap": [0.4656, 0.0352, 0.4551], "val_map": 0.2526, "val_ap": [0.4244, 0.0518, 0.2817]}
+{"epoch": 11, "loss": 5.6508, "seconds": 161.6}
+{"epoch": 12, "loss": 5.6113, "seconds": 151.8}
+{"epoch": 13, "loss": 5.4867, "seconds": 153.4}
+{"epoch": 14, "loss": 5.4603, "seconds": 161.5}
+{"epoch": 15, "loss": 5.4235, "seconds": 154.5, "map": 0.3524, "ap": [0.4951, 0.0453, 0.5168], "val_map": 0.3092, "val_ap": [0.4945, 0.103, 0.3301]}
+{"epoch": 16, "loss": 5.3277, "seconds": 191.2}
+{"epoch": 17, "loss": 5.2597, "seconds": 170.9}
+{"epoch": 18, "loss": 5.2093, "seconds": 157.7}
+{"epoch": 19, "loss": 5.188, "seconds": 171.4}
+{"epoch": 20, "loss": 5.0734, "seconds": 181.4, "map": 0.4257, "ap": [0.5639, 0.1266, 0.5866], "val_map": 0.3514, "val_ap": [0.51, 0.1568, 0.3874]}
+{"epoch": 21, "loss": 5.0473, "seconds": 177.0}
+{"epoch": 22, "loss": 5.046, "seconds": 151.1}
+{"epoch": 23, "loss": 4.987, "seconds": 153.5}
+{"epoch": 24, "loss": 4.9528, "seconds": 164.0}
+{"epoch": 25, "loss": 4.9056, "seconds": 142.7, "map": 0.4544, "ap": [0.6057, 0.1307, 0.6269], "val_map": 0.3932, "val_ap": [0.5631, 0.1836, 0.4329]}
+{"epoch": 26, "loss": 4.848, "seconds": 144.5}
+{"epoch": 27, "loss": 4.815, "seconds": 148.9}
+{"epoch": 28, "loss": 4.8014, "seconds": 147.1}
+{"epoch": 29, "loss": 4.7136, "seconds": 147.7}
+{"epoch": 30, "loss": 4.6998, "seconds": 151.5, "map": 0.4684, "ap": [0.6087, 0.1586, 0.6378], "val_map": 0.4097, "val_ap": [0.5696, 0.2184, 0.4411]}
+{"epoch": 31, "loss": 4.6638, "seconds": 154.6}
+{"epoch": 32, "loss": 4.6159, "seconds": 154.8}
+{"epoch": 33, "loss": 4.5919, "seconds": 151.9}
+{"epoch": 34, "loss": 4.5915, "seconds": 158.1}
+{"epoch": 35, "loss": 4.5439, "seconds": 169.6, "map": 0.4866, "ap": [0.6152, 0.208, 0.6364], "val_map": 0.4207, "val_ap": [0.5737, 0.2304, 0.4579]}
+{"epoch": 36, "loss": 4.51, "seconds": 147.5}
+{"epoch": 37, "loss": 4.4898, "seconds": 138.2}
+{"epoch": 38, "loss": 4.4433, "seconds": 137.5}
+{"epoch": 39, "loss": 4.4241, "seconds": 136.0}
+{"epoch": 40, "loss": 4.3959, "seconds": 133.7, "map": 0.4935, "ap": [0.631, 0.2061, 0.6435], "val_map": 0.4306, "val_ap": [0.5692, 0.227, 0.4955]}
+{"epoch": 41, "loss": 4.3846, "seconds": 133.2}
+{"epoch": 42, "loss": 4.358, "seconds": 132.7}
+{"epoch": 43, "loss": 4.2963, "seconds": 133.6}
