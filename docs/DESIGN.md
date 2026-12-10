@@ -225,6 +225,45 @@ What it shows:
   and 1 on a tool error. Before 2026-12-09 it exited 1 for both failures, since nextpnr itself
   exits non-zero when timing fails.
 
+## Quad flash and overlapped weight loading (2026-12-10)
+
+Two engine changes, agreed with Ben: the flash reader streams without a hold clock per byte and
+runs in quad mode, and the engine loads the next group's weights while computing the current one
+(see "Engine" above). Same arithmetic; outputs unchanged.
+
+Frame cycles at 50 MHz, Icarus simulation, every output byte equal to `model.py`:
+
+| Network | Old engine, dual flash | New engine, dual flash | New engine, quad flash |
+|---|---|---|---|
+| `tinyissimo` (R4), random weights | 5,791,413 (116 ms) | 4,490,541 (90 ms) | **3,125,704 (63 ms)** |
+| `tinyissimo` with R4's trained weights, test image 0 | 5,791,413 (116 ms) | | **3,125,704 (63 ms)** |
+| `tinyissimo_deep` with R7's trained weights, test image 0 | 11,220,999 (224 ms) | | **5,901,234 (118 ms)** |
+| `tinyissimo_deep3` (R8 network), random weights | | | **8,787,296 (176 ms)** |
+
+Placed and routed (`./build_core.sh <net> <seed>`, LFE5U-45F CABGA381 speed 6, core plus flash
+reader only, quad mode):
+
+| Network | LUT cells | FF | Block RAMs | Multipliers | Fmax (MHz) |
+|---|---|---|---|---|---|
+| `tinyissimo`, old engine (for reference) | 8,038 | 2,163 | 43 | 18 | 54.9 median, 5 seeds |
+| `tinyissimo` | 8,670 | 3,026 | 58 = 12 + 16 + 30 filter | 18 | 54.09, 54.48, 55.13, 54.71, 55.45 (median 54.7); all 5 pass 50 |
+| `tinyissimo_deep` | 8,992 | 3,019 | 58 | 18 | 54.51 (seed 1) |
+| `tinyissimo_deep3` | 9,029 | 3,018 | 62 = 16 + 16 + 30 | 18 | 54.19 (seed 1) |
+
+What it shows:
+
+- The 88x88 frame is 1.85 times faster (116 to 63 ms); R7's network 1.90 times (224 to 118 ms).
+  Overlap alone (dual flash) gives 116 to 90 ms; quad gives the rest.
+- Cost: 15 more block RAMs for the second filter bank, about 860 more flip-flops (the second set
+  of biases) and 630 more LUTs. 58 of 108 block RAMs and 20% of the LUTs are used, leaving room for
+  camera capture and the rest of a system design.
+- The cycle model used for planning (per group, the larger of compute and 4.08 clocks per weight
+  byte) predicted 66, 124 and 182 ms for the three networks; simulation gives 63, 118 and 176.
+- The flash reader alone, `python sim/run.py`: 1,000 bytes in 4,082 clocks in quad mode (was
+  about 5,000) and 8,082 in dual mode (was about 9,000); all flash and PSRAM tests pass.
+- Quad mode needs the flash's quad-enable bit and IO2/IO3 wired; tested so far only against the
+  simulation model. **Nothing here has run on a board.**
+
 ## Verified, and not
 
 | Claim | Evidence |
@@ -232,8 +271,8 @@ What it shows:
 | Engine equals the golden model | Icarus simulation, two small networks and the full 88x88 and 112x112 networks with random weights: 128 of 128 output bytes each, with the per-network buffers and the four-stage MAC pipeline (2026-12-09). `python sim/run_core.py tiny odd tinyissimo tinyissimo112` |
 | Golden model equals the quantized PyTorch model | `train.py export` on the whole test set: 0 of 274,688 outputs differ (run R1) |
 | Engine with trained weights | Icarus simulation of run R4's exported `weights/tinyissimo_voc3.bin` on VOC2007 test image 0: 128 of 128 output bytes equal the output stored at export, 5,791,413 cycles. One image only; re-run after the buffer and pipeline changes. `python sim/run_core.py trained:0` |
-| 88x88 fits and meets 50 MHz on the 45F | placed and routed, five nextpnr seeds: 8,038 LUT cells, 2,163 FF, 43 block RAMs, 18 multipliers; 54.9 MHz median, 53.7 MHz worst. Not on a board |
+| 88x88 fits and meets 50 MHz on the 45F | placed and routed, five nextpnr seeds, new engine with quad flash: 8,670 LUT cells, 3,026 FF, 58 block RAMs, 18 multipliers; 54.7 MHz median, 54.1 MHz worst (old engine: 8,038 / 2,163 / 43 / 18, 54.9 median). Not on a board |
 | 112x112 (study only) | placed and routed, five seeds: 8,536 LUT cells, 2,174 FF, 59 block RAMs, 18 multipliers; 54.0 MHz median, 53.2 MHz worst. It missed 50 MHz on all seeds before the MAC pipeline gained two registers. Simulated: 8,816,981 cycles. See "Input size study" |
-| Frame time | simulation: 5.79 M clocks with dual-mode flash = 116 ms at 50 MHz; quad mode estimated at 4.1 M, not simulated end to end |
+| Frame time | simulation, new engine with quad flash: 3.13 M clocks = 63 ms at 50 MHz for 88x88 (116 ms on the old engine with dual flash); R7's network 118 ms. See "Quad flash and overlapped weight loading" |
 | Flash and PSRAM controllers | simulation only, against models written by the same author from memory of the datasheets. **Nothing has run on a board.** |
 | Colorlight i9 pins, UART pin J17, breakout pinouts | from memory of public pinouts; unconfirmed |

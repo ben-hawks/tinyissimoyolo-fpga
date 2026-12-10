@@ -41,6 +41,7 @@ No pretrained weights for the original were found, so real weights mean training
 - **Flash read time:** measured in simulation at 9 clock cycles per byte in dual mode, so 152 ms
   at the test's 25 MHz clock and SCK = 12.5 MHz. This, not compute, sets the frame rate. A
   faster system clock, SCK at the full clock rate, and quad mode on the PCB are the levers.
+  (2026-12-10: quad mode and overlapping the load with compute are done; see Y4b.)
 
 ## Stages
 
@@ -62,8 +63,12 @@ No pretrained weights for the original were found, so real weights mean training
       pipeline (2026-12-09, five seeds, CABGA381): 8,038 `TRELLIS_COMB`, 2,163 FF, 43 block RAMs,
       53.7 to 55.3 MHz. A 112x112 input was studied and not adopted: 59 block RAMs, 53.2 to
       54.9 MHz (it missed 50 MHz before the pipeline change); `docs/DESIGN.md`, "Input size study". Frame time from simulation: 5.79 M cycles with
-      dual-mode flash, so 116 ms at 50 MHz; about 64% of that is reading weights. Quad mode reads
-      a byte in 5 cycles instead of 9, which should bring a frame to roughly 4.1 M cycles (82 ms).
+      dual-mode flash, so 116 ms at 50 MHz; about 64% of that is reading weights.
+- [x] **Y4b. Quad flash and overlapped weight loading** (2026-12-10, Ben's go-ahead): flash
+      reader at 4 clocks per byte in quad mode, two filter banks so loading overlaps compute.
+      Simulated bit-exact; 3.13 M cycles = 63 ms at 50 MHz for 88x88, 118 ms for R7's network.
+      Placed and routed, five seeds: 8,670 LUT cells, 3,026 FF, 58 block RAMs, 54.1 to 55.5 MHz.
+      `docs/DESIGN.md`, "Quad flash and overlapped weight loading".
 - [ ] **Y5. On the i9:** weights in flash, image in over UART, detections out over UART. The
       camera PMOD (OV2640) can replace the UART image input afterwards.
 - [ ] **Speed, when it matters:** SCK at the full clock rate, a PLL above 50 MHz once the tap
