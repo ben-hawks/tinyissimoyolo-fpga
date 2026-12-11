@@ -172,6 +172,19 @@ def yolo_loss(out, t, obj):
     return (5 * coord + conf_obj + 0.5 * conf_noobj + cls) / len(out)
 
 
+def distill_loss(out, tout):
+    """Soft targets from a teacher with the same output (train/teacher.py), 'sigmoid' head only:
+    cross-entropy towards the teacher's confidence in every cell, and towards its classes and
+    (squared error) its box where the teacher is confident, weighted by that confidence."""
+    assert HEAD == 'sigmoid'
+    o, tp = out.view(-1, 5 + NC, S, S), torch.sigmoid(tout.view(-1, 5 + NC, S, S))
+    w = tp[:, 4]
+    conf = F.binary_cross_entropy_with_logits(o[:, 4], tp[:, 4], reduction='sum')
+    cls = (F.binary_cross_entropy_with_logits(o[:, 5:], tp[:, 5:], reduction='none').sum(1) * w).sum()
+    box = (((torch.sigmoid(o[:, :4]) - tp[:, :4]) ** 2).sum(1) * w).sum()
+    return (5 * box + conf + cls) / len(o)
+
+
 def detections(out, conf_thresh=0.01, nms_iou=0.5):
     """Per image: list of (class, score, x0, y0, x1, y1), after per-class non-maximum suppression."""
     out = out.view(-1, 5 + NC, S, S)
@@ -367,6 +380,11 @@ def run(a, phase):
     if phase == 'float' and a.init:
         net.load_state_dict(torch.load(a.init)['model'])
         print(f'starting from {a.init}', flush=True)
+    teacher = None
+    if a.teacher:                           # distillation: add a.kd * distill_loss against the teacher's outputs
+        from teacher import load_teacher
+        teacher = load_teacher(a.teacher)
+        print(f'distilling from {a.teacher}, weight {a.kd}', flush=True)
     weight = None
     if a.balance:                           # draw images with rare classes more often
         cls, ok = tr_box[..., 0], (tr_box[..., 0] >= 0) & (tr_box[..., 5] == 0)
@@ -393,7 +411,13 @@ def run(a, phase):
             idx = order[i:i + a.batch]
             x, b = augment(tr_img[idx], tr_box[idx], gen)
             t, obj = targets(b)
-            loss = yolo_loss(net(to_pixels(x)), t, obj)
+            px = to_pixels(x)
+            out = net(px)
+            loss = yolo_loss(out, t, obj)
+            if teacher is not None:
+                with torch.no_grad():
+                    tout = teacher(px)
+                loss = loss + a.kd * distill_loss(out, tout)
             opt.zero_grad(); loss.backward(); opt.step(); sched.step()
             total += float(loss)
         entry = {'epoch': epoch + 1, 'loss': round(total / (len(order) // a.batch), 4), 'seconds': round(time.time() - t0, 1)}
@@ -404,7 +428,8 @@ def run(a, phase):
             if v > best:                    # chosen on validation; 'map' is the test score of that checkpoint
                 best = v
                 torch.save({'model': net.state_dict(), 'q': net.q, 'map': m, 'val_map': v, 'epoch': epoch + 1,
-                            'train': a.train, 'train_images': len(tr_img), 'head': HEAD, 'img': IMG, 'net': NET}, RUNS / f'{phase}.pt')
+                            'train': a.train, 'train_images': len(tr_img), 'head': HEAD, 'img': IMG, 'net': NET,
+                            'teacher': a.teacher, 'kd': a.kd if a.teacher else 0}, RUNS / f'{phase}.pt')
         log.append(entry)
         print(json.dumps(entry), flush=True)
         torch.save({'model': net.state_dict(), 'opt': opt.state_dict(), 'sched': sched.state_dict(), 'gen': gen.get_state(),
@@ -461,6 +486,8 @@ if __name__ == '__main__':
     ap.add_argument('--eval-every', type=int, default=5)
     ap.add_argument('--train', default='voc', help='training sets, comma separated: voc, coco (the test set is always VOC2007 test)')
     ap.add_argument('--init', default=None, help='float phase: start from this checkpoint instead of random weights')
+    ap.add_argument('--teacher', default=None, help='distill from this train/teacher.py checkpoint (sigmoid head)')
+    ap.add_argument('--kd', type=float, default=1.0, help='weight of the distillation loss')
     ap.add_argument('--balance', type=float, default=0.0,
                     help='oversample images of rare classes: weight = (largest class count / class count) ** BALANCE')
     ap.add_argument('--head', default='linear', choices=['linear', 'sigmoid'],
