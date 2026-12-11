@@ -391,6 +391,10 @@ python train/error_analysis.py train/runs_R9 > train/logs/R9_deep4/error_analysi
   runs used OSS CAD Suite's 14.0), not placed and routed in this session (OSS CAD Suite not
   installed here), not on a board. The engine and buffers are those of R8, so resources should
   match R8's; not checked.
+  Checked again in the main session after merging: image 0 passes with OSS CAD Suite's Icarus 14.0
+  (same 11,673,358 cycles), and `./build_core.sh tinyissimo_deep4 1` places and routes at 9,222
+  LUT, 3,017 FF, 62 BRAM, 18 multipliers, 52.75 MHz (seed 1; passes 50 MHz, one seed only). Not
+  on a board.
 - Error analysis (`train/logs/R9_deep4/error_analysis.txt`), float checkpoint: perfect boxes would
   give 62.1 (R8 60.0), perfect confidence 59.3 (R8 55.3), perfect classes 55.2 (R8 51.5). Small
   objects (under 5% of the image) are still mostly missed: recall 16.1 person, 17.7 chair,

@@ -239,6 +239,7 @@ Frame cycles at 50 MHz, Icarus simulation, every output byte equal to `model.py`
 | `tinyissimo` with R4's trained weights, test image 0 | 5,791,413 (116 ms) | | **3,125,704 (63 ms)** |
 | `tinyissimo_deep` with R7's trained weights, test image 0 | 11,220,999 (224 ms) | | **5,901,234 (118 ms)** |
 | `tinyissimo_deep3` (R8 network), random weights | | | **8,787,296 (176 ms)** |
+| `tinyissimo_deep4` with R9's trained weights, test images 0-2 | | | **11,673,358 (233 ms)** |
 
 Placed and routed (`./build_core.sh <net> <seed>`, LFE5U-45F CABGA381 speed 6, core plus flash
 reader only, quad mode):
@@ -249,6 +250,7 @@ reader only, quad mode):
 | `tinyissimo` | 8,670 | 3,026 | 58 = 12 + 16 + 30 filter | 18 | 54.09, 54.48, 55.13, 54.71, 55.45 (median 54.7); all 5 pass 50 |
 | `tinyissimo_deep` | 8,992 | 3,019 | 58 | 18 | 54.51 (seed 1) |
 | `tinyissimo_deep3` | 9,029 | 3,018 | 62 = 16 + 16 + 30 | 18 | 54.19 (seed 1) |
+| `tinyissimo_deep4` | 9,222 | 3,017 | 62 | 18 | 52.75 (seed 1) |
 
 What it shows:
 
