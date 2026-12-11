@@ -41,7 +41,7 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R6 | as R4, 112x112 input (`tinyissimo112`) | CIoU + cross-entropy | 60 | 38.0 / 54.4, 7.3, 52.2 (chosen on validation) | not run |
 | R7 | as R4, deeper network (`tinyissimo_deep`) | CIoU + cross-entropy | 60 | 44.3 / 58.4, 14.1, 60.5 (chosen on validation) | 44.3 / 58.6, 13.5, 60.9 (10 epochs) |
 | R8 | as R4, 11 convolutions (`tinyissimo_deep3`) | CIoU + cross-entropy | 60 | 48.4 / 61.7, 18.8, 64.8 (chosen on validation) | 49.1 / 63.2, 19.1, 65.2 (10 epochs) |
-| R9 | as R4, 14 convolutions (`tinyissimo_deep4`) | CIoU + cross-entropy | 60 | in progress (separate cloud session) | |
+| R9 | as R4, 14 convolutions (`tinyissimo_deep4`) | CIoU + cross-entropy | 60 | 51.7 / 64.5, 24.3, 66.5 (chosen on validation) | 51.0 / 64.0, 23.4, 65.5 (10 epochs) |
 | T1 | teacher for R10: ResNet-18, ImageNet-pretrained, same output (not for the FPGA) | CIoU + cross-entropy | 10 | 56.8 / 68.0, 30.4, 72.1 (epoch 9, chosen on validation: 52.1) | not applicable |
 | R10 | R8 continued 20 epochs, distilled from T1 | CIoU + cross-entropy + distillation | 60 + 20 | in progress | |
 | R10c | R8 continued 20 epochs without a teacher (control for R10) | CIoU + cross-entropy | 60 + 20 | planned | |
@@ -334,14 +334,75 @@ python train/train.py export --runs train/runs_R8
   default until then.
 - Logs: `train/logs/R8_deep3/`.
 
-## R9: 14 convolutions (running in a separate cloud session)
+## R9: 14 convolutions, 88x88 (2026-12-10 to 12-11)
 
-Network `tinyissimo_deep4` in `model.py`: as `tinyissimo_deep3` with a fourth 3x3 convolution in
-each of the 22x22, 11x11 and 5x5 stages; 14 convolutions, 1,405,536 parameters, 152.1 M MACs.
-Estimated about 233 ms per frame on the current engine (cycle model; not simulated). Same recipe
-as R8. Trained in a separate cloud session (its own machine) so it does not share CPUs with R10;
-that session rebuilds the datasets and checks them against the hashes above, and reports on
-branch `r9-deep4`.
+```bash
+python train/train.py float --epochs 60 --net tinyissimo_deep4 --train voc,coco --balance 0.5 \
+    --head sigmoid --runs train/runs_R9 --restart
+```
+
+- Why: R8 (11 convolutions) gained another 4 points over R7; this checks whether one more 3x3
+  convolution per stage still helps.
+- Network `tinyissimo_deep4` in `model.py`: as `tinyissimo_deep3` with a fourth 3x3 convolution in
+  each of the 22x22, 11x11 and 5x5 stages (64, 128, 128 channels, the last of each pooling).
+  14 convolutions, 1,405,536 parameters, 152.1 M MACs, largest filter 1,152 taps (as R8). Same
+  input, head and output format. **A study, not a change to the accelerator.**
+- Same recipe as R7 and R8 (validation hold-out of 600 chooses the float checkpoint).
+- Trained in a separate cloud session on its own machine (4 cores, Xeon 2.1 GHz, no GPU, as in
+  `versions.txt`) so it did not share CPUs with R10. Same library versions as `versions.txt`.
+  133 to 175 s per float epoch.
+- Interruptions: the container restarted twice. The float run stopped after epoch 43 and the
+  quantization-aware run after epoch 1; each was resumed with the same command without
+  `--restart`. That restores model, optimizer, schedule, random-generator state and log, so the
+  epochs that follow should be the ones an uninterrupted run would give (not checked bit for
+  bit). On resume, quantization-aware training recalibrates its scales from `float.pt`; they came
+  out identical to the first attempt's.
+
+Result:
+
+| | mAP | person | chair | car |
+|---|---|---|---|---|
+| Float, epoch 55 (best validation 44.0%) | 51.7 | 64.5 | 24.3 | 66.5 |
+| Float, final epoch 60 | 51.1 | 64.0 | 24.1 | 65.3 |
+| Quantized, after 10 epochs of quantization-aware training | 51.0 | 64.0 | 23.4 | 65.5 |
+| Golden model (`model.py`) on the exported file | 51.0 | 64.0 | 23.4 | 65.5 |
+
+```bash
+python train/train.py float ... --runs train/runs_R9        # stopped by a container restart after epoch 43, resumed
+python train/train.py qat --epochs 10 --eval-every 2 --train voc,coco --balance 0.5 \
+    --head sigmoid --val 0 --runs train/runs_R9 --restart    # stopped after epoch 1, resumed without --restart
+python train/train.py export --runs train/runs_R9
+python train/error_analysis.py train/runs_R9 > train/logs/R9_deep4/error_analysis.txt
+```
+
+- Gain over R8: +3.3 points float (R8 48.4), +1.9 quantized (R8 49.1); +14.0 quantized over R4
+  (37.0). Chair rose most (float 18.8 to 24.3, quantized 19.1 to 23.4).
+- Unlike R8, the quantized model scores below the float one here (51.0 against 51.7, against
+  51.1 for the float final epoch). The float number is the checkpoint chosen on validation, the
+  quantized one the last epoch's, as before. Quantization-aware test mAP was still rising
+  (49.4, 50.9, 51.0 at epochs 6, 8, 10). One run, one seed: differences under about a point
+  between runs are not established as real.
+- Golden model and quantized network differ on 0 of 274,688 output values. Exported to
+  `weights/tinyissimo_deep4_voc3.{bin,json}` and `_vectors.npz` (1,410,688 bytes).
+- Engine simulation with these weights (quad flash, overlapped loading):
+  `python sim/run_core.py trained@tinyissimo_deep4:N` passes bit-exact (128/128 bytes) on test
+  images 0, 1 and 2, 11,673,358 cycles each: 233 ms per frame at 50 MHz, as the cycle model
+  estimated (R8: 176 ms, +33%). Simulated with Icarus Verilog 12.0 (Ubuntu package; the other
+  runs used OSS CAD Suite's 14.0), not placed and routed in this session (OSS CAD Suite not
+  installed here), not on a board. The engine and buffers are those of R8, so resources should
+  match R8's; not checked.
+- Error analysis (`train/logs/R9_deep4/error_analysis.txt`), float checkpoint: perfect boxes would
+  give 62.1 (R8 60.0), perfect confidence 59.3 (R8 55.3), perfect classes 55.2 (R8 51.5). Small
+  objects (under 5% of the image) are still mostly missed: recall 16.1 person, 17.7 chair,
+  35.2 car (R8 14.3, 15.2, 31.4). Chair recall on medium objects rose from 57.3 to 66.5.
+- Data-cache check: the caches rebuilt in this session match the table above in image and object
+  counts and in the first 12 hex digits of sha256 (VOC train a9de8d7d9f3c, VOC test 4f4d832abc96,
+  COCO e6278774abba); no COCO image failed to download.
+- Not like for like with the paper's 58.5 (see `PAPER_COMPARISON.md`).
+- Which network the accelerator uses is Ben's decision; `weights/tinyissimo_voc3.*` (R4) stays the
+  default until then.
+- Logs: `train/logs/R9_deep4/` (`float_log.json`, `qat_log.json`, `export.json`,
+  `error_analysis.txt`, console output of each part, `sim_0..2.txt`).
 
 ## T1, R10, R10c: distillation (2026-12-10, T1 done, R10 in progress)
 

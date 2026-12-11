@@ -1,0 +1,19 @@
+44412 training images from voc,coco
+0 validation images held out, 44412 left for training
+/home/user/tinyissimoyolo-fpga/train/train.py:303: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  fw.append(int(math.floor(math.log2(127 / float(layer.weight.abs().max())))))
+scales {'fa': [8, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 7, 4], 'fw': [4, 8, 8, 8, 8, 9, 9, 9, 8, 9, 9, 9, 8, 9, 9, 5]}
+network tinyissimo_deep4 head sigmoid input 88
+class sampling weights [1.0, 2.42, 3.34]
+resuming at epoch 1
+{"epoch": 2, "loss": 4.4393, "seconds": 139.2, "map": 0.4701, "ap": [0.617, 0.1771, 0.6162], "val_map": 0.4701, "val_ap": [0.617, 0.1771, 0.6162]}
+{"epoch": 3, "loss": 4.3858, "seconds": 137.5}
+{"epoch": 4, "loss": 4.3427, "seconds": 132.3, "map": 0.4832, "ap": [0.604, 0.2093, 0.6364], "val_map": 0.4832, "val_ap": [0.604, 0.2093, 0.6364]}
+{"epoch": 5, "loss": 4.294, "seconds": 141.7}
+{"epoch": 6, "loss": 4.2367, "seconds": 143.9, "map": 0.4936, "ap": [0.6239, 0.2085, 0.6484], "val_map": 0.4936, "val_ap": [0.6239, 0.2085, 0.6484]}
+{"epoch": 7, "loss": 4.1544, "seconds": 144.3}
+{"epoch": 8, "loss": 4.1234, "seconds": 138.4, "map": 0.5086, "ap": [0.6425, 0.2268, 0.6566], "val_map": 0.5086, "val_ap": [0.6425, 0.2268, 0.6566]}
+{"epoch": 9, "loss": 4.0556, "seconds": 138.6}
+{"epoch": 10, "loss": 4.0511, "seconds": 138.3, "map": 0.5099, "ap": [0.6398, 0.2343, 0.6554], "val_map": 0.5099, "val_ap": [0.6398, 0.2343, 0.6554]}
+best validation mAP 0.5099 at epoch 10; test mAP of that checkpoint 0.5099

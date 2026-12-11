@@ -1,0 +1,9 @@
+44412 training images from voc,coco
+0 validation images held out, 44412 left for training
+/home/user/tinyissimoyolo-fpga/train/train.py:303: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  fw.append(int(math.floor(math.log2(127 / float(layer.weight.abs().max())))))
+scales {'fa': [8, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 7, 4], 'fw': [4, 8, 8, 8, 8, 9, 9, 9, 8, 9, 9, 9, 8, 9, 9, 5]}
+network tinyissimo_deep4 head sigmoid input 88
+class sampling weights [1.0, 2.42, 3.34]
+{"epoch": 1, "loss": 4.4292, "seconds": 163.5}

@@ -11,3 +11,4 @@ datasets:
   COCO train2017 annotations and selected images, from images.cocodataset.org
 paper: arXiv:2306.00001
 hls4ml front end (tools/from_hls4ml.py, optional): hls4ml 1.4.0.dev102+gd0ffbba78 (git d0ffbba78e5f37d972c91ab3be8226cc0fc4b339), keras 3.16.0, tensorflow 2.22.0, Python 3.13
+R9 (cloud session, 2026-12-10/11): same training versions; engine simulation with Icarus Verilog 12.0 (stable) from the Ubuntu package, not OSS CAD Suite
