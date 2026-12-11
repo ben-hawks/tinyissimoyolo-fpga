@@ -1,13 +1,19 @@
 # TinyissimoYOLO on an ECP5-45F
 
-Plan and status: `PLAN.md`. A time-multiplexed CNN engine for the TinyissimoYOLO network on a Lattice LFE5U-45F with open tools (Yosys, nextpnr-ecp5, Icarus), the external-memory blocks it needs, and the training code.
+A time-multiplexed CNN engine for TinyissimoYOLO-style networks on a Lattice LFE5U-45F with open tools
+(Yosys, nextpnr-ecp5, Icarus), the external-memory blocks it needs, and the training code. Plan and
+status: `PLAN.md`.
+
+The accelerator runs `tinyissimo_deep4` (`model.ACCEL_NET`), a deeper
+14-convolution variant chosen for accuracy (run R9: 51.0% mAP, 233 ms per frame in simulation);
+the paper's five-convolution layout as we reconstructed it is `tinyissimo`. See `docs/PAPER_COMPARISON.md`.
 
 The FPGA tools are expected in `tools/oss-cad-suite` (OSS CAD Suite; `source env.sh` puts it on PATH). Started inside the ECP5 bench in [ben-hawks/ecp5-hls4ml](https://github.com/ben-hawks/ecp5-hls4ml).
 
 | Path | What | State |
 |---|---|---|
 | `model.py` | Integer golden model, flash image writer, layer table generator | Used by the sims |
-| `rtl/yolo_core.v` | The CNN engine | Simulated bit-exact, full network included; places at 51 MHz |
+| `rtl/yolo_core.v` | The CNN engine | Simulated bit-exact with the trained weights; places and routes above 50 MHz (`docs/DESIGN.md`) |
 | `rtl/flash_stream.v` | Sequential SPI NOR reader: plain, dual- or quad-output read | Simulated |
 | `rtl/psram_qspi.v` | QSPI PSRAM controller (APS6404L-style commands) | Simulated |
 | `rtl/flash_test.v`, `rtl/psram_test.v` | Self-checking tests that report over UART | Simulated |
@@ -36,7 +42,8 @@ source env.sh
 python sim/run.py        # memory tests: 5 lines, each PASS
 python sim/run_core.py   # engine vs. golden model on two small networks (seconds)
 python sim/run_core.py tinyissimo   # the full network (about 2 minutes)
-python sim/run_core.py trained:0    # the trained weights in weights/ on test image 0
+python sim/run_core.py trained:0    # the accelerator's trained weights (R9) on test image 0, about 10 minutes
+python sim/run_core.py trained@tinyissimo:0   # another exported network, here R4's
 ./build_i9.sh              # -> build/i9_{flash,psram,extflash}.bit
 ```
 

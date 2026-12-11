@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Place and route the engine plus flash reader for area and timing only (not a board design).
-# usage: build_core.sh [network=tinyissimo] [seed=1]   (after source env.sh)
+# usage: build_core.sh [network=model.ACCEL_NET] [seed=1]   (after source env.sh)
 # exit status: 0 = placed, routed and meets 50 MHz; 1 = tool error; 2 = misses 50 MHz
 set -euo pipefail
 cd "$(dirname "$0")"
-net=${1:-tinyissimo}; seed=${2:-1}; out=build/core_$net; rc=0
+net=${1:-$(python3 -c 'import model; print(model.ACCEL_NET)')}; seed=${2:-1}; out=build/core_$net; rc=0
 mkdir -p $out
 python3 model.py $net $out > $out/model.txt
 aw=$(grep -o 'BUF_AW = [0-9]*' $out/layers.vh | grep -o '[0-9]*$'); aw=$(( aw > 15 ? aw : 15 ))

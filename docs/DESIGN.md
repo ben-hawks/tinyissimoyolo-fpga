@@ -3,6 +3,19 @@
 What a collaborator needs to reproduce a result bit for bit or to write another implementation.
 `model.py` is the definition of correct; if this file and `model.py` disagree, `model.py` wins.
 
+## Which network
+
+The accelerator runs `model.ACCEL_NET` = `tinyissimo_deep4` (Ben's decision, 2026-12-11), with
+run R9's weights in `weights/tinyissimo_deep4_voc3.{bin,json}`: 14 3x3 convolutions, two dense
+layers, 1,405,536 parameters, 152.1 M MACs, a flash image of 1,410,688 bytes. Simulated at
+11,673,358 cycles per frame, 233 ms at 50 MHz with quad flash (`docs/EXPERIMENTS.md`, R9); placed
+and routed at 9,222 LUT cells, 3,017 FF, 62 block RAMs, 18 multipliers, 52.5 to 54.5 MHz over 5 seeds. The
+engine is generic: `model.py` generates the layer table for any network in `NETS`, and the buffers
+are sized from it, so `tinyissimo` (the paper reconstruction, R4) and the other studies still
+build and simulate with their own weights. `build_core.sh` and `sim/run_core.py trained` default
+to `ACCEL_NET`. The weights fit the on-board 8 MB W25Q64JV at the 0x200000 offset the flash test
+uses (they end at 0x358A80). Nothing has run on a board.
+
 ## Arithmetic
 
 For every layer, with integer input `x`, weights `w`, bias `b` and one constant `shift`:
@@ -250,7 +263,7 @@ reader only, quad mode):
 | `tinyissimo` | 8,670 | 3,026 | 58 = 12 + 16 + 30 filter | 18 | 54.09, 54.48, 55.13, 54.71, 55.45 (median 54.7); all 5 pass 50 |
 | `tinyissimo_deep` | 8,992 | 3,019 | 58 | 18 | 54.51 (seed 1) |
 | `tinyissimo_deep3` | 9,029 | 3,018 | 62 = 16 + 16 + 30 | 18 | 54.19 (seed 1) |
-| `tinyissimo_deep4` | 9,222 | 3,017 | 62 | 18 | 52.75 (seed 1) |
+| `tinyissimo_deep4` (the accelerator's network) | 9,222 | 3,017 | 62 | 18 | 52.75, 53.95, 52.49, 54.52, 54.01 (median 53.95); all 5 pass 50 |
 
 What it shows:
 

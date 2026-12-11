@@ -41,6 +41,7 @@ afterwards: a convolutional head, a modern loss, COCO and a larger input.
 | Batch norm | not given | after every conv and the first dense layer in float training, folded before quantization | ours |
 | Pool on odd sizes | not given | 11 -> 5 and 5 -> 2: last row and column dropped | ours |
 | MACs | about 29 M implied (5.5 ms at 50 MHz, about 107 MACs per cycle on MAX78000) | 34.0 M | inferred cross-check; the 15% gap is unexplained |
+| Network the accelerator runs | the five-convolution network above | since 2026-12-11, `tinyissimo_deep4` (run R9): 14 convolutions (16, 32, then four each at 64, 128 and 128 channels, the last of each four pooling), dense 256 and 128 output; 1,405,536 parameters, 152.1 M MACs. The rows above describe `tinyissimo`, our reconstruction of the paper's network, which stays in `model.py` | **different**: Ben's choice for accuracy (51.0% against 37.0% for our reconstruction, our protocol); about 3.3 times the paper's parameters and 4.5 times our reconstruction's MACs |
 
 ## Data
 

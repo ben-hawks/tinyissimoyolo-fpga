@@ -81,8 +81,11 @@ No pretrained weights for the original were found, so real weights mean training
       same engine) reaches 44.3% quantized and is also exported and simulated bit-exact; it
       doubles frame time, so which network the accelerator uses is Ben's call. Run R8
       (`tinyissimo_deep3`, 11 convolutions) reaches 49.1% quantized, bit-exact in simulation,
-      176 ms per frame on the engine with quad flash and overlapped loading. Accuracy is still
-      open: the paper reports 58.5%, under a protocol it does not give.
+      176 ms per frame on the engine with quad flash and overlapped loading. Run R9
+      (`tinyissimo_deep4`, 14 convolutions) reaches 51.0% quantized, 233 ms per frame, bit-exact in
+      simulation and placed and routed; **Ben chose it as the accelerator's network on
+      2026-12-11** (`model.ACCEL_NET`). Distillation (R10) added only 0.5 points to R8. The paper
+      reports 58.5%, under a protocol it does not give; not comparable.
 - [ ] **Y7 (optional). alkaid for conv1.** Its 432 weights are constants and conv1 is 10% of the
       MACs; a `da` kernel fed by line buffers could run it while the camera streams. Low priority.
 

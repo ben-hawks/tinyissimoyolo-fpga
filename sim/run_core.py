@@ -2,7 +2,7 @@
 
 usage: python sim/run_core.py [--dual] [tiny odd tinyissimo]    random weights and image
        python sim/run_core.py trained[@NET][:N]        exported weights/<NET>_voc3.bin on test image N
-                                                       (NET defaults to tinyissimo)
+                                                       (NET defaults to model.ACCEL_NET)
 """
 import subprocess
 import sys
@@ -20,7 +20,7 @@ for name in args or ['tiny', 'odd']:
     if name.startswith('trained'):
         spec, _, index = name.partition(':')
         index = int(index or 0)
-        net = spec.partition('@')[2] or 'tinyissimo'
+        net = spec.partition('@')[2] or model.ACCEL_NET
         out = HERE / 'out' / f'trained_{net}_{index}'
         info = model.write_trained(HERE.parent / 'weights' / f'{net}_voc3', index, out, net)
     else:

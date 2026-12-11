@@ -34,8 +34,8 @@ OUT_FRAC = 6            # last layer: signed 8-bit with 6 fractional bits, range
 
 
 def set_net(name):
-    """The network to train: a key of model.py's NETS ('tinyissimo' is the accelerator's network;
-    'tinyissimo112' and 'tinyissimo_deep' are studies)."""
+    """The network to train: a key of model.py's NETS. model.ACCEL_NET is the accelerator's
+    network; without --net, 88x88 trains 'tinyissimo' (the paper reconstruction, as in R1 to R6)."""
     global NET, SPEC, IMG
     NET, SPEC = name, hw.NETS[name]
     IMG = SPEC['inp'][1]

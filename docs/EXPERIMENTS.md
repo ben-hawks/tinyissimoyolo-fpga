@@ -41,7 +41,7 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R6 | as R4, 112x112 input (`tinyissimo112`) | CIoU + cross-entropy | 60 | 38.0 / 54.4, 7.3, 52.2 (chosen on validation) | not run |
 | R7 | as R4, deeper network (`tinyissimo_deep`) | CIoU + cross-entropy | 60 | 44.3 / 58.4, 14.1, 60.5 (chosen on validation) | 44.3 / 58.6, 13.5, 60.9 (10 epochs) |
 | R8 | as R4, 11 convolutions (`tinyissimo_deep3`) | CIoU + cross-entropy | 60 | 48.4 / 61.7, 18.8, 64.8 (chosen on validation) | 49.1 / 63.2, 19.1, 65.2 (10 epochs) |
-| R9 | as R4, 14 convolutions (`tinyissimo_deep4`) | CIoU + cross-entropy | 60 | 51.7 / 64.5, 24.3, 66.5 (chosen on validation) | 51.0 / 64.0, 23.4, 65.5 (10 epochs) |
+| R9 | as R4, 14 convolutions (`tinyissimo_deep4`); **the accelerator's network since 2026-12-11** | CIoU + cross-entropy | 60 | 51.7 / 64.5, 24.3, 66.5 (chosen on validation) | 51.0 / 64.0, 23.4, 65.5 (10 epochs) |
 | T1 | teacher for R10: ResNet-18, ImageNet-pretrained, same output (not for the FPGA) | CIoU + cross-entropy | 10 | 56.8 / 68.0, 30.4, 72.1 (epoch 9, chosen on validation: 52.1) | not applicable |
 | R10 | R8 continued 20 epochs, distilled from T1 | CIoU + cross-entropy + distillation | 60 + 20 | 49.7 / 62.2, 21.4, 65.6 (epoch 20, chosen on validation: 42.7) | 49.6 / 62.2, 20.7, 65.9 (10 epochs, with teacher) |
 | R10c | R8 continued 20 epochs without a teacher (control for R10) | CIoU + cross-entropy | 60 + 20 | 47.4 (epoch 5, chosen on validation: 40.1); final epoch 48.7 | 49.0 / 62.2, 19.2, 65.5 (10 epochs) |
@@ -403,8 +403,9 @@ python train/error_analysis.py train/runs_R9 > train/logs/R9_deep4/error_analysi
   counts and in the first 12 hex digits of sha256 (VOC train a9de8d7d9f3c, VOC test 4f4d832abc96,
   COCO e6278774abba); no COCO image failed to download.
 - Not like for like with the paper's 58.5 (see `PAPER_COMPARISON.md`).
-- Which network the accelerator uses is Ben's decision; `weights/tinyissimo_voc3.*` (R4) stays the
-  default until then.
+- **Chosen by Ben on 2026-12-11 as the accelerator's network** (`model.ACCEL_NET` in `model.py`;
+  `build_core.sh` and `sim/run_core.py trained` now default to it). R4's weights stay in
+  `weights/tinyissimo_voc3.*`.
 - Logs: `train/logs/R9_deep4/` (`float_log.json`, `qat_log.json`, `export.json`,
   `error_analysis.txt`, console output of each part, `sim_0..2.txt`).
 

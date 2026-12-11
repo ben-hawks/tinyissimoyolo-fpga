@@ -27,8 +27,14 @@ def fc(cout):
     return dict(kind='fc', cout=cout)
 
 
+# The network the accelerator runs: Ben's choice on 2026-12-11, run R9 (51.0% quantized, 233 ms
+# per frame simulated). Its weights are weights/<ACCEL_NET>_voc3.*. The other entries are the
+# paper reconstruction ('tinyissimo', R4) and studies.
+ACCEL_NET = 'tinyissimo_deep4'
+
 NETS = {
-    # TinyissimoYOLO as reconstructed in PLAN.md, three-class head: 4x4 grid x (5 + 3).
+    # TinyissimoYOLO as reconstructed in PLAN.md, three-class head: 4x4 grid x (5 + 3). The
+    # accelerator's network until 2026-12-11 (run R4); kept as the paper reconstruction.
     'tinyissimo': dict(inp=(3, 88, 88), layers=[conv(16), conv(32), conv(64), conv(128), conv(128), fc(256), fc(128)]),
     # The same layers on a 112x112 image: 3x3 final map, fc1 has 1,152 inputs. A sizing study.
     'tinyissimo112': dict(inp=(3, 112, 112), layers=[conv(16), conv(32), conv(64), conv(128), conv(128), fc(256), fc(128)]),
