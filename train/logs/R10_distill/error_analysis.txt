@@ -1,0 +1,18 @@
+train/runs_R10 input 88
+model                                           49.7   62.2  21.4  65.6
+ceiling: targets decoded (grid, one box/cell)   95.0   94.2  92.7  98.1
+oracle box in object cells                      62.2   77.8  31.5  77.3
+oracle class in object cells                    52.7   62.7  28.0  67.4
+oracle confidence (1 in object cells, else 0)   57.1   63.8  39.2  68.3
+no confidence in empty cells                    58.9   65.8  40.7  70.3
+confidence 1 in object cells, empty kept        57.2   64.8  38.2  68.4
+  person area <5%    n=  446 recall@0.5  14.1  @0.3  32.5
+  person area 5-25%  n=  800 recall@0.5  76.9  @0.3  92.1
+  person area >25%   n=  794 recall@0.5  94.8  @0.3  99.4
+  chair  area <5%    n=   79 recall@0.5  12.7  @0.3  39.2
+  chair  area 5-25%  n=  164 recall@0.5  63.4  @0.3  78.7
+  chair  area >25%   n=   73 recall@0.5  64.4  @0.3  74.0
+  car    area <5%    n=  159 recall@0.5  32.7  @0.3  47.8
+  car    area 5-25%  n=  163 recall@0.5  78.5  @0.3  88.3
+  car    area >25%   n=  295 recall@0.5  93.2  @0.3  95.3
+non-difficult objects 2973 object cells 2826 lost to shared cells 147

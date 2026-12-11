@@ -43,8 +43,8 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R8 | as R4, 11 convolutions (`tinyissimo_deep3`) | CIoU + cross-entropy | 60 | 48.4 / 61.7, 18.8, 64.8 (chosen on validation) | 49.1 / 63.2, 19.1, 65.2 (10 epochs) |
 | R9 | as R4, 14 convolutions (`tinyissimo_deep4`) | CIoU + cross-entropy | 60 | 51.7 / 64.5, 24.3, 66.5 (chosen on validation) | 51.0 / 64.0, 23.4, 65.5 (10 epochs) |
 | T1 | teacher for R10: ResNet-18, ImageNet-pretrained, same output (not for the FPGA) | CIoU + cross-entropy | 10 | 56.8 / 68.0, 30.4, 72.1 (epoch 9, chosen on validation: 52.1) | not applicable |
-| R10 | R8 continued 20 epochs, distilled from T1 | CIoU + cross-entropy + distillation | 60 + 20 | 49.7 / 62.2, 21.4, 65.6 (epoch 20, chosen on validation: 42.7) | in progress |
-| R10c | R8 continued 20 epochs without a teacher (control for R10) | CIoU + cross-entropy | 60 + 20 | 47.4 (epoch 5, chosen on validation: 40.1); final epoch 48.7 | in progress |
+| R10 | R8 continued 20 epochs, distilled from T1 | CIoU + cross-entropy + distillation | 60 + 20 | 49.7 / 62.2, 21.4, 65.6 (epoch 20, chosen on validation: 42.7) | 49.6 / 62.2, 20.7, 65.9 (10 epochs, with teacher) |
+| R10c | R8 continued 20 epochs without a teacher (control for R10) | CIoU + cross-entropy | 60 + 20 | 47.4 (epoch 5, chosen on validation: 40.1); final epoch 48.7 | 49.0 / 62.2, 19.2, 65.5 (10 epochs) |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
@@ -408,7 +408,7 @@ python train/error_analysis.py train/runs_R9 > train/logs/R9_deep4/error_analysi
 - Logs: `train/logs/R9_deep4/` (`float_log.json`, `qat_log.json`, `export.json`,
   `error_analysis.txt`, console output of each part, `sim_0..2.txt`).
 
-## T1, R10, R10c: distillation (2026-12-10, T1 done, R10 in progress)
+## T1, R10, R10c: distillation (2026-12-10 to 12-11)
 
 Question: does a stronger teacher improve R8's network without changing the hardware?
 
@@ -437,4 +437,67 @@ Question: does a stronger teacher improve R8's network without changing the hard
   training with the teacher, as R8 otherwise.
 - R10c, the control: the same 20 epochs without the teacher, since R8 was still improving at its
   last epoch and more training alone could explain a gain.
+
+Commands (training Python: the `.venv-train` environment listed in `versions.txt`):
+
+```bash
+# R10: float, then quantization-aware, both with the teacher
+python train/train.py float --epochs 20 --net tinyissimo_deep3 --train voc,coco --balance 0.5 \
+    --head sigmoid --init train/runs_R8/float.pt --lr 5e-4 --teacher train/runs_T1/teacher.pt \
+    --runs train/runs_R10 --restart          # container restart after epoch 15; resumed without --restart
+python train/train.py qat --epochs 10 --eval-every 2 --train voc,coco --balance 0.5 --head sigmoid \
+    --val 0 --net tinyissimo_deep3 --teacher train/runs_T1/teacher.pt --runs train/runs_R10 --restart
+python train/train.py export --runs train/runs_R10
+# R10c: the same without --teacher, in train/runs_R10c
+```
+
+About 5 minutes per epoch with the teacher (its forward pass doubles the cost), 2.2 without.
+
+Results (test mAP / person, chair, car; validation is the 600-image hold-out):
+
+| | Float, chosen on validation | Float, final epoch | Quantized (golden model) |
+|---|---|---|---|
+| R8 (start point) | 48.4 (validation 41.3) | 48.3 | 49.1 / 63.2, 19.1, 65.2 |
+| R10c, 20 more epochs, no teacher | 47.4 (epoch 5; validation 40.1) | 48.7 (validation 39.7) | 49.0 / 62.2, 19.2, 65.5 |
+| R10, 20 more epochs, with teacher | 49.7 / 62.2, 21.4, 65.6 (epoch 20; validation 42.7) | same | **49.6 / 62.2, 20.7, 65.9** |
+| R9, 14 convolutions, for comparison | 51.7 | 51.1 | 51.0 |
+
+What it shows:
+
+- Without the teacher, 20 more epochs did nothing useful: the restarted one-cycle schedule first
+  pushed validation down from R8's 41.3 (40.1, 38.7, 39.9, 39.7 at epochs 5, 10, 15, 20); quantized, R10c ends 0.1
+  below R8. So R10's gain is from the teacher, not from more training.
+- With the teacher: +1.3 float, +1.4 on validation, but only +0.5 after quantization (49.6
+  against 49.1), and quantized R10 is 0.6 points above R10c. One run and one seed each: a
+  quantized difference of half a point is not established as real.
+- Error analysis of R10's float checkpoint (`train/logs/R10_distill/error_analysis.txt`) against
+  R8's: perfect classes 52.7 (R8 51.5), perfect confidence 57.1 (55.3); small-object recall not
+  improved (person 14.1, chair 12.7, car 32.7; R8 14.3, 15.2, 31.4; 79 small chairs, so noisy).
+- Depth helps more than this teacher: R9 is 1.4 points above R10 after quantization, at 233 ms
+  against 176 ms per frame. Distilling R9 from T1 is untested.
+- The teacher (56.8) is far above every student; most of what it knows does not transfer through
+  this loss. Things not tried: a larger `--kd`, a teacher trained longer, distilling from the start
+  rather than from R8's checkpoint, matching intermediate features.
+
+Checks on R10's quantized network:
+
+- Golden model and quantized network differ on 0 of 274,688 output values; flash image 1,077,629
+  bytes (same layout as R8).
+- Engine simulation (`python sim/run_core.py trained@tinyissimo_deep3:N`, OSS CAD Suite Icarus
+  14.0, quad flash): PASS bit-exact, 128/128 bytes, on test images 0, 1 and 2; 8,787,296 cycles
+  each (176 ms at 50 MHz), the same as R8. Simulated only; not on a board. Same network and
+  engine as R8, so R8's place-and-route numbers apply.
+- R10's export is kept as `weights/tinyissimo_deep3_voc3_R10.{bin,json}` and
+  `_R10_vectors.npz`, because `export` writes `weights/tinyissimo_deep3_voc3.*`, which stays
+  R8's. To simulate R10, copy those three files over the unsuffixed names first, then restore
+  them with `git checkout`. R10c's export was checked (0 values differing) and not kept.
+
+Checkpoint choice for quantization-aware training: with `--val 0` there is no validation set, and
+until this run `train.py` then kept the epoch with the best **test** score as `qat.pt`. For R8,
+R9 and R10c that was the final epoch anyway, so their numbers are unaffected. For R10 it was epoch
+8 (50.1); `qat.pt` was rebuilt from the final epoch (10, 49.6) before export, and the test-chosen
+one kept aside, outside git. `train.py` now keeps the final epoch when there is no validation set.
+The quantized numbers above are all final epochs.
+
+Logs: `train/logs/T1_teacher/`, `train/logs/R10_distill/`, `train/logs/R10c_control/`.
 

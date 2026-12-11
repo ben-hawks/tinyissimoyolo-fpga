@@ -1,0 +1,1 @@
+trained@tinyissimo_deep3:2: PASS (128/128 output bytes match), CYCLES 8787296, 112700416 MACs, flash 1077629 bytes

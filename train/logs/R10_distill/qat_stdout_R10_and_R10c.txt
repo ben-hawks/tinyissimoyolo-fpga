@@ -1,0 +1,41 @@
+44412 training images from voc,coco
+0 validation images held out, 44412 left for training
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  fw.append(int(math.floor(math.log2(127 / float(layer.weight.abs().max())))))
+scales {'fa': [8, 5, 5, 5, 6, 5, 5, 6, 5, 5, 5, 5, 7, 4], 'fw': [4, 7, 7, 8, 8, 8, 8, 8, 9, 8, 8, 9, 5]}
+network tinyissimo_deep3 head sigmoid input 88
+distilling from train/runs_T1/teacher.pt, weight 1.0
+class sampling weights [1.0, 2.42, 3.34]
+{"epoch": 1, "loss": 7.8117, "seconds": 309.7}
+{"epoch": 2, "loss": 7.8257, "seconds": 306.0, "map": 0.4659, "ap": [0.6027, 0.1609, 0.6341], "val_map": 0.4659, "val_ap": [0.6027, 0.1609, 0.6341]}
+{"epoch": 3, "loss": 7.7782, "seconds": 314.0}
+{"epoch": 4, "loss": 7.721, "seconds": 303.8, "map": 0.4818, "ap": [0.6034, 0.192, 0.65], "val_map": 0.4818, "val_ap": [0.6034, 0.192, 0.65]}
+{"epoch": 5, "loss": 7.6607, "seconds": 306.3}
+{"epoch": 6, "loss": 7.6017, "seconds": 328.5, "map": 0.4928, "ap": [0.6202, 0.2038, 0.6545], "val_map": 0.4928, "val_ap": [0.6202, 0.2038, 0.6545]}
+{"epoch": 7, "loss": 7.5208, "seconds": 321.4}
+{"epoch": 8, "loss": 7.501, "seconds": 344.2, "map": 0.5007, "ap": [0.6291, 0.2109, 0.662], "val_map": 0.5007, "val_ap": [0.6291, 0.2109, 0.662]}
+{"epoch": 9, "loss": 7.4328, "seconds": 305.1}
+{"epoch": 10, "loss": 7.42, "seconds": 318.9, "map": 0.496, "ap": [0.6221, 0.2065, 0.6594], "val_map": 0.496, "val_ap": [0.6221, 0.2065, 0.6594]}
+best validation mAP 0.5007 at epoch 8; test mAP of that checkpoint 0.5007
+R10QATDONE
+44412 training images from voc,coco
+0 validation images held out, 44412 left for training
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  fw.append(int(math.floor(math.log2(127 / float(layer.weight.abs().max())))))
+scales {'fa': [8, 5, 5, 5, 6, 5, 5, 6, 5, 5, 5, 5, 6, 4], 'fw': [4, 7, 7, 8, 8, 8, 8, 8, 9, 8, 8, 9, 5]}
+network tinyissimo_deep3 head sigmoid input 88
+class sampling weights [1.0, 2.42, 3.34]
+{"epoch": 1, "loss": 4.4167, "seconds": 133.0}
+{"epoch": 2, "loss": 4.4083, "seconds": 131.9, "map": 0.4577, "ap": [0.602, 0.1494, 0.6216], "val_map": 0.4577, "val_ap": [0.602, 0.1494, 0.6216]}
+{"epoch": 3, "loss": 4.3687, "seconds": 133.8}
+{"epoch": 4, "loss": 4.3296, "seconds": 132.2, "map": 0.4575, "ap": [0.5837, 0.1509, 0.6379], "val_map": 0.4575, "val_ap": [0.5837, 0.1509, 0.6379]}
+{"epoch": 5, "loss": 4.2884, "seconds": 134.9}
+{"epoch": 6, "loss": 4.2522, "seconds": 134.0, "map": 0.4744, "ap": [0.6124, 0.1637, 0.647], "val_map": 0.4744, "val_ap": [0.6124, 0.1637, 0.647]}
+{"epoch": 7, "loss": 4.1698, "seconds": 129.6}
+{"epoch": 8, "loss": 4.143, "seconds": 129.7, "map": 0.489, "ap": [0.6236, 0.1911, 0.6524], "val_map": 0.489, "val_ap": [0.6236, 0.1911, 0.6524]}
+{"epoch": 9, "loss": 4.0886, "seconds": 131.3}
+{"epoch": 10, "loss": 4.0933, "seconds": 132.5, "map": 0.4895, "ap": [0.6215, 0.1921, 0.6548], "val_map": 0.4895, "val_ap": [0.6215, 0.1921, 0.6548]}
+best validation mAP 0.4895 at epoch 10; test mAP of that checkpoint 0.4895
+R10cQATDONE
+
+[exited with code 0]

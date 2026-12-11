@@ -425,7 +425,10 @@ def run(a, phase):
             aps, m = evaluate(net, te_img, te_box)
             v_aps, v = evaluate(net, va_img, va_box) if len(va_img) else (aps, m)
             entry.update(map=round(m, 4), ap=[round(x, 4) for x in aps], val_map=round(v, 4), val_ap=[round(x, 4) for x in v_aps])
-            if v > best:                    # chosen on validation; 'map' is the test score of that checkpoint
+            # chosen on validation; 'map' is the test score of that checkpoint. With no validation set
+            # (--val 0) keep the latest evaluated epoch, which ends as the final one, so the test set
+            # never picks the checkpoint.
+            if v > best or not len(va_img):
                 best = v
                 torch.save({'model': net.state_dict(), 'q': net.q, 'map': m, 'val_map': v, 'epoch': epoch + 1,
                             'train': a.train, 'train_images': len(tr_img), 'head': HEAD, 'img': IMG, 'net': NET,
@@ -436,7 +439,10 @@ def run(a, phase):
                     'log': log, 'epoch': epoch + 1, 'best': best}, ckpt)
         (RUNS / f'{phase}_log.json').write_text(json.dumps(log, indent=1))
     c = torch.load(RUNS / f'{phase}.pt')
-    print(f"best validation mAP {best:.4f} at epoch {c['epoch']}; test mAP of that checkpoint {c['map']:.4f}")
+    if len(va_img):
+        print(f"best validation mAP {best:.4f} at epoch {c['epoch']}; test mAP of that checkpoint {c['map']:.4f}")
+    else:
+        print(f"no validation set: kept the final epoch {c['epoch']}, test mAP {c['map']:.4f}")
 
 
 def export(a):

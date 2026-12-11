@@ -62,6 +62,7 @@ afterwards: a convolutional head, a modern loss, COCO and a larger input.
 | Optimizer | SGD, learning rate and weight decay 5e-4 | AdamW, one-cycle schedule, peak 2e-3, weight decay 5e-4, batch 64 | **different** |
 | Epochs | 350 float + 300 quantization-aware | see `EXPERIMENTS.md` per run | **different** |
 | Class sampling | not given | optional oversampling of chair and car images (`--balance`) | ours |
+| Pretraining and distillation | none mentioned; trained from scratch | R10 only: distilled from a ResNet-18 teacher (T1) that started from ImageNet weights, so R10 depends indirectly on data outside VOC and COCO. All other runs train from scratch | R10: **different** |
 | Framework | ai8x-training (MAX78000 flow) | PyTorch, own script | **different** |
 
 ## Quantization
