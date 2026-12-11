@@ -43,8 +43,8 @@ Datasets (built by `train/prep_voc.py` and `train/prep_coco.py`, 112x112 stored,
 | R8 | as R4, 11 convolutions (`tinyissimo_deep3`) | CIoU + cross-entropy | 60 | 48.4 / 61.7, 18.8, 64.8 (chosen on validation) | 49.1 / 63.2, 19.1, 65.2 (10 epochs) |
 | R9 | as R4, 14 convolutions (`tinyissimo_deep4`) | CIoU + cross-entropy | 60 | 51.7 / 64.5, 24.3, 66.5 (chosen on validation) | 51.0 / 64.0, 23.4, 65.5 (10 epochs) |
 | T1 | teacher for R10: ResNet-18, ImageNet-pretrained, same output (not for the FPGA) | CIoU + cross-entropy | 10 | 56.8 / 68.0, 30.4, 72.1 (epoch 9, chosen on validation: 52.1) | not applicable |
-| R10 | R8 continued 20 epochs, distilled from T1 | CIoU + cross-entropy + distillation | 60 + 20 | in progress | |
-| R10c | R8 continued 20 epochs without a teacher (control for R10) | CIoU + cross-entropy | 60 + 20 | planned | |
+| R10 | R8 continued 20 epochs, distilled from T1 | CIoU + cross-entropy + distillation | 60 + 20 | 49.7 / 62.2, 21.4, 65.6 (epoch 20, chosen on validation: 42.7) | in progress |
+| R10c | R8 continued 20 epochs without a teacher (control for R10) | CIoU + cross-entropy | 60 + 20 | 47.4 (epoch 5, chosen on validation: 40.1); final epoch 48.7 | in progress |
 
 Paper, for reference and not like for like: 58.5 / 57.4, 30.2, 65.1.
 
